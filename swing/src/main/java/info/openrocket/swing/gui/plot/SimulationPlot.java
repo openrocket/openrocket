@@ -90,6 +90,16 @@ public class SimulationPlot extends Plot<FlightDataType, FlightDataBranch, Simul
 		drawDomainMarkers(branch);
 
 		errorAnnotations.setCurrent(branch);
+		String title = simulation.getName();
+
+		if (branch >= 0) {
+			String stageName = simulation.getSimulatedData()
+					.getBranch(branch).getName();
+
+			title += " - " + stageName;
+		}
+
+		chart.setTitle(title);
 	}
 
 	/**
