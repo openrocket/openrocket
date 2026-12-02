@@ -225,12 +225,18 @@ public class EditDecalHelper {
 					trans.get("EditDecalHelper.editPreferencesHelp"),
 					new IllegalArgumentException("Command template is empty"));
 		}
+		launchCustomEditorProcess(commandTokens);
+	}
+
+	Process launchCustomEditorProcess(List<String> commandTokens) throws EditDecalHelperException {
 		log.debug("Launching custom graphics editor with command tokens {}", commandTokens);
 
-		Process process = null;
 		try {
-			process = new ProcessBuilder(commandTokens).start();
-			drainAndClose(process);
+			Process process = new ProcessBuilder(commandTokens)
+					.redirectOutput(ProcessBuilder.Redirect.DISCARD)
+					.redirectError(ProcessBuilder.Redirect.DISCARD)
+					.start();
+			closeInput(process);
 
 			boolean finished = process.waitFor(CUSTOM_EDITOR_EXIT_WAIT_SECONDS, TimeUnit.SECONDS);
 			if (finished && process.exitValue() != 0) {
@@ -238,6 +244,7 @@ public class EditDecalHelper {
 				throw new EditDecalHelperException(message, trans.get("EditDecalHelper.editPreferencesHelp"),
 						new IllegalStateException("Editor exited with code " + process.exitValue()));
 			}
+			return process;
 		} catch (IOException ioex) {
 			String message = formatCustomEditorFailure(String.join(" ", commandTokens));
 			throw new EditDecalHelperException(message, trans.get("EditDecalHelper.editPreferencesHelp"), ioex);
@@ -245,22 +252,10 @@ public class EditDecalHelper {
 			Thread.currentThread().interrupt();
 			String message = formatCustomEditorFailure(String.join(" ", commandTokens));
 			throw new EditDecalHelperException(message, trans.get("EditDecalHelper.editPreferencesHelp"), iex);
-		} finally {
-			if (process != null) {
-				process.destroy();
-			}
 		}
 	}
 
-	private void drainAndClose(Process process) {
-		try {
-			process.getInputStream().close();
-		} catch (IOException ignored) {
-		}
-		try {
-			process.getErrorStream().close();
-		} catch (IOException ignored) {
-		}
+	private void closeInput(Process process) {
 		try {
 			process.getOutputStream().close();
 		} catch (IOException ignored) {
