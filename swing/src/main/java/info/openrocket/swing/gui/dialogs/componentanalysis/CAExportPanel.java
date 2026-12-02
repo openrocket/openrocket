@@ -192,20 +192,26 @@ public class CAExportPanel extends CSVExportPanel<CADataType> {
 		}
 	}
 
+	static List<CADataType> findSelectedTypesWithNoComponents(CADataType[] types, boolean[] selected,
+															  Map<CADataType, List<RocketComponent>> selectedComponentsMap) {
+		List<CADataType> typesWithNoComponents = new ArrayList<>();
+		for (int i = 0; i < selected.length; i++) {
+			if (selected[i]) {
+				List<RocketComponent> selectedComponents = selectedComponentsMap.get(types[i]);
+				if (selectedComponents == null || selectedComponents.isEmpty()) {
+					typesWithNoComponents.add(types[i]);
+				}
+			}
+		}
+		return typesWithNoComponents;
+	}
+
 	@Override
 	public boolean doExport() {
 		CADataBranch branch = this.parent.runParameterSweep();
 
 		// Check for data types with no selected components
-		List<CADataType> typesWithNoComponents = new ArrayList<>();
-		for (int i = 0; i < selected.length; i++) {
-			if (selected[i]) {
-				List<RocketComponent> selectedComponents = this.selectedComponentsMap.get(types[i]);
-				if (!selectedComponents.isEmpty()) {
-					typesWithNoComponents.add(types[i]);
-				}
-			}
-		}
+		List<CADataType> typesWithNoComponents = findSelectedTypesWithNoComponents(types, selected, selectedComponentsMap);
 
 		// Show warning dialog if there are data types with no selected components
 		if (!typesWithNoComponents.isEmpty()) {
