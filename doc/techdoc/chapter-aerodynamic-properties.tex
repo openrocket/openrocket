@@ -967,10 +967,10 @@ The method for calculating the normal force coefficient of fins at
 supersonic speed presented by Barrowman is based on a third-order
 expansion according to Busemann theory~\cite{barrowman-fin}.  The
 method divides the fin into narrow streamwise strips, the normal force
-of which are calculated separately.  In this presentation the method
-is further simplified by assuming the fins to be flat plates and by
-ignoring a third-order term that corrects for fin-tip Mach cone
-effects.
+of which are calculated separately.  In this presentation the fins are
+modeled as flat plates with both windward and leeward surfaces exposed
+to the flow, and a three-dimensional fin-tip Mach cone relief factor
+accounts for finite aspect ratio.
 
 %
 % Angle of Inclination = between ray and surface
@@ -978,7 +978,7 @@ effects.
 %
 
 
-The local pressure coefficient of strip $i$ is calculated by
+The local single-surface pressure coefficient of strip $i$ is given by
 %
 \begin{equation}
 C_{P_i} = K_1 \,\eta_i + K_2 \,\eta_i^2 + K_3 \,\eta_i^3
@@ -995,12 +995,65 @@ K_3 &= \frac{(\gamma+1)M^8 + (2\gamma^2-7\gamma-5)M^6 +
   10(\gamma+1)M^4 + 8}{6\,\beta^7}
 \end{align}
 %
-It is noteworthy that the coefficients $K_1$, $K_2$ and $K_3$ can be
-pre-calculated for various Mach numbers, which makes the pressure
-coefficient of a single strip very fast to compute.  At small
-angles of inclination the pressure coefficient is nearly linear, as
-presented in Figure~\ref{fig-fin-strip-pressure-coefficient}.
+Because a flat plate at inclination $\eta_i$ presents $+\eta_i$ on the
+windward surface and $-\eta_i$ on the leeward surface, the symmetric
+second-order term $K_2 \eta_i^2$ cancels in the net normal pressure
+difference across the fin:
+%
+\begin{equation}
+\Delta C_{P_i} = C_{P_i}(+\eta_i) - C_{P_i}(-\eta_i)
+  = 2 K_1 \,\eta_i + 2 K_3 \,\eta_i^3
+  = \frac{4}{\beta}\,\eta_i + 2 K_3 \,\eta_i^3.
+\label{eq-net-pressure-difference}
+\end{equation}
+%
+At small angles of inclination the single-surface pressure coefficient
+$C_{P_i}$ is nearly linear, as presented in
+Figure~\ref{fig-fin-strip-pressure-coefficient}.  The pressure
+difference $\Delta C_{P_i}$ has no quadratic term, so it departs from
+linearity only at third order.
 
+For a fin of aspect ratio $\AR = 2s^2/\Afin$, let $x = \beta\AR$.
+The model scales the two-dimensional loading by a factor
+$F_{\rm tip}(x)$ to account for pressure relief near the tip.
+When the tip cones do not interact and the leading edge is supersonic,
+the model approximates the loss of effective area for a streamwise
+tip of chord $c_t$ by $c_t^2/(4\beta)$.  This gives
+%
+\begin{equation}
+F_{\rm tip}(x) = 1 - \frac{\tau}{2x},
+\qquad \tau = \min\left(1,\left(\frac{c_t\,s}{\Afin}\right)^2\right),
+\qquad x \ge x_0.
+\label{eq-supersonic-tip-relief}
+\end{equation}
+%
+For rectangular fins $\tau = 1$, while a pointed tip gives $\tau = 0$.
+The transition occurs at $x_0 = \max(1,\AR |\tan\Lambda_{\rm LE}|)$,
+where the tip cones of a rectangular fin pair meet or the leading edge
+becomes sonic.
+
+For $0 \le x < x_0$, the model interpolates from the slender-wing
+limit $F_{\rm tip}(x) \sim \pi x/8$ to $f = F_{\rm tip}(x_0)$.
+With $t=x/x_0$ and $u=1-t$, the endpoint slopes with respect to $t$ are
+%
+\begin{equation}
+a = \frac{\pi x_0}{8}, \qquad
+b = \frac{\tau}{2x_0} + \left(1 - \frac{1}{x_0}\right)\frac{f}{2}.
+\end{equation}
+%
+The second term in $b$ approximates the effect of a sonic leading edge.
+It vanishes at $x_0=1$, where the slopes of the two branches agree.
+The interpolant is a rational cubic,
+%
+\begin{equation}
+F_{\rm tip}(x) =
+\frac{t\left[a u^2 + (w f-b)t u + f t^2\right]}{1+(w-3)t u},
+\qquad w = \max\left(3,\frac{a+b}{f}\right).
+\end{equation}
+%
+This choice of $w$ keeps the four control values
+$0,\ a/w,\ f-b/w,\ f$ in increasing order.  The factor therefore
+stays between zero and $f$ even for highly swept fins.
 
 \begin{figure}
 \centering
@@ -1024,7 +1077,7 @@ presented in Figure~\ref{fig-fin-strip-pressure-coefficient}.
 The lift force of strip $i$ is equal to
 %
 \begin{equation}
-F_i = C_{P_i} \cdot \frac{1}{2} \rho v_0^2 \cdot 
+F_i = \Delta C_{P_i}\, F_{\rm tip}(\beta\AR) \cdot \frac{1}{2} \rho v_0^2 \cdot
   \underbrace{c_i \Delta y}_{\rm area}.
 \label{eq-supersonic-strip-lift-force}
 \end{equation}
@@ -1035,28 +1088,31 @@ calculated in the usual manner as
 %
 \begin{align}
 C_N &= \frac{\sum_i F_i}{\frac{1}{2}\rho v_0^2\; \Aref} \\
-    &= \frac{1}{\Aref}\sum_i C_{P_i} \cdot c_i\Delta y.
+    &= \frac{F_{\rm tip}(\beta\AR)}{\Aref}\sum_i \Delta C_{P_i} \cdot c_i\Delta y.
 \end{align}
 
 When computing the corrective normal force coefficient of the fins the
 effect of roll is not taken into account.  In this case, and
 assuming that the fins are flat plates, the inclination angles
-$\eta_i$ of all strips are the same, and the pressure coefficient is
+$\eta_i$ of all strips are the same, and the pressure difference is
 constant over the entire fin.  Therefore the normal force coefficient
 is simply
 %
 \begin{equation}
-(C_N)_1 = \frac{\Afin}{\Aref} \;C_P.
+(C_N)_1 = \frac{\Afin}{\Aref} \;\Delta C_P \, F_{\rm tip}(\beta\AR).
 \end{equation}
 %
-Since the pressure coefficient is not linear with the angle of attack,
+Since the pressure difference is not linear with the angle of attack,
 the normal force coefficient slope is defined using
 equation~(\ref{eq-CNa-definition}) as
 %
 \begin{equation}
 (\CNa)_1 = \frac{(C_N)_1}{\alpha} = 
- \frac{\Afin}{\Aref} \; \del{K_1 + K_2\,\alpha + K_3\,\alpha^2}.
+ \frac{\Afin}{\Aref} \; \del{2 K_1 + 2 K_3\,\alpha^2} F_{\rm tip}(\beta\AR).
 \end{equation}
+At Mach~1.5 the transonic interpolation matches both this value and
+its Mach derivative at fixed $\alpha$.  The derivative includes the
+Mach dependence of $K_1$, $K_3$ and $F_{\rm tip}$.
 
 
 
@@ -1668,12 +1724,12 @@ equation~(\ref{eq-tan-approx}).  The roll moment at supersonic speeds
 is thus
 %
 \begin{equation}
-C_{ld} = \frac{N}{\Aref\,d} \sum_i C_{P_i}\, c_i \xi_i \Delta \xi_i.
+C_{ld} = \frac{N\,F_{\rm tip}(\beta\AR)}{\Aref\,d} \sum_i \Delta C_{P_i}\, c_i \xi_i \Delta \xi_i.
 \end{equation}
 %
 The dependence on the incidence angle $\eta_i$ is embedded within the
-local pressure coefficient $C_{P_i}$,
-equation~(\ref{eq-local-pressure-coefficient}).  Since the dependence
+net pressure difference $\Delta C_{P_i}$,
+equation~(\ref{eq-net-pressure-difference}).  Since the dependence
 is non-linear, the sum term is a function of the Mach number as well
 as the fin shape.
 
@@ -1712,7 +1768,7 @@ identical to the subsonic case is obtained:
 \begin{equation}
 f_{\rm eq} = \frac{\omega_{\rm eq}}{2\pi} =
 \frac{\Aref\; \beta v_0 \; y_{\rm MAC} \; (\CNa)_1 \; \delta}
-{4\pi\; \sum_i c_i\xi_i^2\Delta\xi_i}
+{8\pi\; F_{\rm tip}(\beta\AR) \sum_i c_i\xi_i^2\Delta\xi_i}
 \label{eq-supersonic-roll-rate}
 \end{equation}
 %
