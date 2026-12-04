@@ -20,6 +20,7 @@ import com.google.inject.Module;
 import info.openrocket.core.ServicesForTesting;
 import info.openrocket.core.aerodynamics.barrowman.FinSetCalc;
 import info.openrocket.core.plugin.PluginModule;
+import info.openrocket.core.rocketcomponent.BodyTube;
 import info.openrocket.core.rocketcomponent.FlightConfiguration;
 import info.openrocket.core.rocketcomponent.Rocket;
 import info.openrocket.core.rocketcomponent.TrapezoidFinSet;
@@ -684,5 +685,50 @@ public class FinSetCalcTest {
 		assertNotNull(finForces, "Fin set should be present in force analysis");
 		assertEquals(0.0, finForces.getBaseCD(), EPSILON, "Airfoil fin base CD should be zero in force analysis");
 		assertTrue(finForces.getPressureCD() > 0, "Airfoil fin pressure CD should be positive");
+	}
+
+	/**
+	 * Verify that rolling fins mounted on a zero-radius body at zero velocity return
+	 * zero roll damping instead of producing 0/0 NaN.
+	 */
+	@Test
+	public void testZeroVelocityRollDampingOnZeroRadiusBody() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		BodyTube zeroRadiusBody = new BodyTube();
+		zeroRadiusBody.setOuterRadius(0.0);
+		zeroRadiusBody.setLength(0.1);
+		rocket.getChild(0).addChild(zeroRadiusBody);
+
+		TrapezoidFinSet fins = new TrapezoidFinSet();
+		fins.setFinCount(3);
+		fins.setRootChord(0.05);
+		fins.setTipChord(0.02);
+		fins.setHeight(0.04);
+		zeroRadiusBody.addChild(fins);
+
+		FlightConfiguration config = rocket.getSelectedConfiguration();
+		FlightConditions conditions = new FlightConditions(config);
+		conditions.setMach(0.0);
+		conditions.setRollRate(5.0);
+
+		AerodynamicForces forces = new AerodynamicForces();
+		FinSetCalc calc = new FinSetCalc(fins);
+		calc.calculateNonaxialForces(conditions, Transformation.IDENTITY, forces, new WarningSet());
+
+		assertEquals(0.0, forces.getCrollDamp(), EPSILON,
+				"Roll damping should be zero at zero velocity");
+		assertTrue(Double.isFinite(forces.getCroll()),
+				"Total roll coefficient should be finite at zero velocity");
+
+		// Also verify degenerate zero-span fins on a zero-radius body
+		fins.setHeight(0.0);
+		AerodynamicForces zeroSpanForces = new AerodynamicForces();
+		FinSetCalc zeroSpanCalc = new FinSetCalc(fins);
+		zeroSpanCalc.calculateNonaxialForces(conditions, Transformation.IDENTITY, zeroSpanForces, new WarningSet());
+
+		assertEquals(0.0, zeroSpanForces.getCrollDamp(), EPSILON,
+				"Roll damping should be zero for zero-span fins at zero velocity");
+		assertTrue(Double.isFinite(zeroSpanForces.getCroll()),
+				"Total roll coefficient should be finite for zero-span fins at zero velocity");
 	}
 }
