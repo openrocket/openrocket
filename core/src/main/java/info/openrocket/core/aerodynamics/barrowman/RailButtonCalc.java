@@ -58,6 +58,9 @@ public class RailButtonCalc extends RocketComponentCalc {
 		final double outerArea = buttonHt * button.getOuterDiameter();
 		final double notchArea = (button.getOuterDiameter() - button.getInnerDiameter()) * button.getInnerHeight();
 		final double refArea = outerArea - notchArea;
+		if (instanceCount <= 0 || buttonHt < MathUtil.EPSILON || refArea < MathUtil.EPSILON) {
+			return 0.0;
+		}
 
 		// accumulate Cd contribution from each rail button. If velocity is 0 just set
 		// CDmul to a value previously
@@ -65,7 +68,7 @@ public class RailButtonCalc extends RocketComponentCalc {
 		// 0
 		double CDmul = 0.0;
 		if (conditions.getMach() > MathUtil.EPSILON) {
-			for (int i = 0; i < button.getInstanceCount(); i++) {
+			for (int i = 0; i < instanceCount; i++) {
 
 				// compute boundary layer height at button location. I can't find a good
 				// reference for the
@@ -73,8 +76,13 @@ public class RailButtonCalc extends RocketComponentCalc {
 				// says it's the
 				// "scientific consensus".
 				double x = (button.toAbsolute(instanceOffsets[i]))[0].getX(); // location of button
-				double rex = calculateReynoldsNumber(x, conditions); // Reynolds number of button location
-				double del = 0.37 * x / Math.pow(rex, 0.2); // Boundary layer thickness
+				double del = 0.0;
+				if (x > 0) {
+					double rex = calculateReynoldsNumber(x, conditions); // Reynolds number of button location
+					if (rex > 0) {
+						del = 0.37 * x / Math.pow(rex, 0.2); // Boundary layer thickness
+					}
+				}
 
 				// compute mean airspeed over button
 				// this assumes airspeed changes linearly through boundary layer
