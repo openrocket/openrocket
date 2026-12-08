@@ -86,11 +86,19 @@ public abstract class ThicknessRingComponent extends RingComponent {
 			}
 		}
 
-		double outer = getOuterRadius();
+		if (isOuterRadiusAutomatic() && !(getParent() instanceof RadialParent)) {
+			// The automatic outer radius is not known until the component is attached, so do not
+			// clamp against it here; getThickness() limits the stored value to the outer radius.
+			thickness = Math.max(thickness, 0);
+			if (MathUtil.equals(this.thickness, thickness))
+				return;
+		} else {
+			double outer = getOuterRadius();
 
-		thickness = MathUtil.clamp(thickness, 0, outer);
-		if (MathUtil.equals(getThickness(), thickness))
-			return;
+			thickness = MathUtil.clamp(thickness, 0, outer);
+			if (MathUtil.equals(getThickness(), thickness))
+				return;
+		}
 
 		this.thickness = thickness;
 
