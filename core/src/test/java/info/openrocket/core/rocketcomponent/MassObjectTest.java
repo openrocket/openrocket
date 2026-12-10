@@ -73,4 +73,36 @@ public class MassObjectTest extends BaseTestCase {
                                 String.format(" Auto 4 %s incorrect CG", mo.getClass().getName()));
                 }
         }
+
+        /**
+         * Regression test for #3399: with an automatic radius, the length must not depend on whether the
+         * radius was read first.
+         */
+        @Test
+        public void testAutoRadiusLengthIndependentOfGetterOrder() {
+                MassObject[] massObjects = { new ShockCord(), new MassComponent(), new Parachute(), new Streamer() };
+
+                for (MassObject mo : massObjects) {
+                        BodyTube parent = new BodyTube(0.4, 0.05, 0.002);
+                        parent.addChild(mo);
+                        mo.setRadiusAutomatic(false);
+                        mo.setRadius(0.025);
+                        mo.setLength(0.06);
+                        mo.setRadiusAutomatic(true);
+
+                        // Same volume at the automatic radius (the body tube inner radius, 0.048 m)
+                        double expectedLength = 0.06 * Math.pow(0.025 / 0.048, 2);
+
+                        double lengthFirst = mo.getLength();
+                        double radius = mo.getRadius();
+                        double lengthAfter = mo.getLength();
+
+                        String name = mo.getClass().getSimpleName();
+                        Assertions.assertEquals(0.048, radius, MathUtil.EPSILON, name + " radius");
+                        Assertions.assertEquals(expectedLength, lengthFirst, MathUtil.EPSILON,
+                                name + " length read before the radius");
+                        Assertions.assertEquals(expectedLength, lengthAfter, MathUtil.EPSILON,
+                                name + " length read after the radius");
+                }
+        }
 }
