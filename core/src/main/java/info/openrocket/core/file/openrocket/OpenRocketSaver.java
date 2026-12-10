@@ -162,10 +162,10 @@ public class OpenRocketSaver extends RocketSaver {
 		
 		writeln("<type source=\"customexpression\">");
 		indent++;
-		writeln("<name>" + exp.getName() + "</name>");
-		writeln("<symbol>" + exp.getSymbol() + "</symbol>");
-		writeln("<unit unittype=\"auto\">" + exp.getUnit() + "</unit>"); // auto unit type means it will be determined from string
-		writeln("<expression>" + exp.getExpressionString() + "</expression>");
+		writeln("<name>" + TextUtil.escapeXML(exp.getName()) + "</name>");
+		writeln("<symbol>" + TextUtil.escapeXML(exp.getSymbol()) + "</symbol>");
+		writeln("<unit unittype=\"auto\">" + TextUtil.escapeXML(exp.getUnit()) + "</unit>"); // auto unit type means it will be determined from string
+		writeln("<expression>" + TextUtil.escapeXML(exp.getExpressionString()) + "</expression>");
 		indent--;
 		writeln("</type>");
 	}
