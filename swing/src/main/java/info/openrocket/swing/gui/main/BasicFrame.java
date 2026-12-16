@@ -2288,14 +2288,11 @@ private static final Translator trans = Application.getTranslator();
 		document.getDefaultStorageOptions().clearThumbnailImage();
 
 		document.getDefaultStorageOptions().setFileType(FileType.OPENROCKET);
-		SaveFileWorker worker = new SaveFileWorker(document, file, ROCKET_SAVER, previewRenderer, thumbnailRenderer);
+		SaveFileWorker worker = new SaveFileWorker(document, file, new GeneralRocketSaver(), previewRenderer, thumbnailRenderer);
 
 		if (!SwingWorkerDialog.runWorker(BasicFrame.this, "Saving file",
-				"Writing " + file.getName() + "...", worker)) {
-
-			// User cancelled the save
-			log.info(Markers.USER_MARKER, "User cancelled the save, deleting the file");
-			file.delete();
+				"Writing " + file.getName() + "...", worker, worker::cancelSave)) {
+			log.info(Markers.USER_MARKER, "User cancelled the save");
 			return false;
 		}
 
