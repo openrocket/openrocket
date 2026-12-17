@@ -37,6 +37,8 @@ import info.openrocket.core.simulation.SimulationOptionsInterface;
 import info.openrocket.core.startup.Application;
 import info.openrocket.core.unit.UnitGroup;
 import info.openrocket.core.util.StateChangeListener;
+import info.openrocket.swing.gui.Resettable;
+import info.openrocket.swing.gui.util.GUIUtil;
 import info.openrocket.swing.gui.util.Icons;
 import info.openrocket.swing.gui.util.FlatLafOutlines;
 import net.miginfocom.swing.MigLayout;
@@ -492,7 +494,7 @@ public class SimulationConditionsPanel extends JPanel {
 
 		panel.add(new JSeparator(JSeparator.HORIZONTAL), "spanx, growx, wrap");
 
-		JPanel windSettingsPanel = new JPanel(new CardLayout());
+		WindSettingsPanel windSettingsPanel = new WindSettingsPanel();
 
 		JPanel averagePanel = new JPanel(new MigLayout("fillx, ins 0, gap rel rel", FIELD_COLUMNS, ""));
 		JPanel multiLevelPanel = new JPanel(new MigLayout("fillx, ins 0, gap rel rel"));
@@ -525,8 +527,34 @@ public class SimulationConditionsPanel extends JPanel {
 			SimulationOptions options = (SimulationOptions) target;
 			StateChangeListener selectionUpdater = event -> updateWindModelSelection(options, averageButton,
 					multiLevelButton, windSettingsPanel);
-			options.addChangeListener(selectionUpdater);
+			windSettingsPanel.observe(options, selectionUpdater);
 			updateWindModelSelection(options, averageButton, multiLevelButton, windSettingsPanel);
+		}
+	}
+
+	private static final class WindSettingsPanel extends JPanel implements Resettable {
+		private static final long serialVersionUID = 1L;
+		private SimulationOptions observedOptions;
+		private StateChangeListener selectionUpdater;
+
+		private WindSettingsPanel() {
+			super(new CardLayout());
+		}
+
+		private void observe(SimulationOptions options, StateChangeListener listener) {
+			resetModel();
+			this.observedOptions = options;
+			this.selectionUpdater = listener;
+			options.addChangeListener(listener);
+		}
+
+		@Override
+		public void resetModel() {
+			if (observedOptions != null && selectionUpdater != null) {
+				observedOptions.removeChangeListener(selectionUpdater);
+				observedOptions = null;
+				selectionUpdater = null;
+			}
 		}
 	}
 
@@ -788,6 +816,7 @@ public class SimulationConditionsPanel extends JPanel {
 	}
 
 	public void cleanup() {
+		GUIUtil.setNullModels(this);
 		// Remove all components from the panel
 		removeAll();
 	}

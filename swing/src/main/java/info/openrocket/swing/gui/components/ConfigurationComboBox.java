@@ -11,6 +11,7 @@ import javax.swing.event.PopupMenuListener;
 import info.openrocket.core.rocketcomponent.FlightConfiguration;
 import info.openrocket.core.rocketcomponent.FlightConfigurationId;
 import info.openrocket.core.rocketcomponent.Rocket;
+import info.openrocket.core.util.Invalidatable;
 import info.openrocket.core.util.StateChangeListener;
 
 // combobox for flight configurations
@@ -21,7 +22,7 @@ import info.openrocket.core.util.StateChangeListener;
 // is done quickly enough I might as well just do it every time the
 // combobox is opened, rather than trying to watch and see if it's needed.
 public class ConfigurationComboBox extends JComboBox<FlightConfiguration> implements StateChangeListener {
-    public class ConfigurationModel implements MutableComboBoxModel<FlightConfiguration> {
+    public class ConfigurationModel implements MutableComboBoxModel<FlightConfiguration>, Invalidatable {
 		
 		private final Rocket rkt;
 		private FlightConfiguration selectedConfig;
@@ -102,6 +103,11 @@ public class ConfigurationComboBox extends JComboBox<FlightConfiguration> implem
 		
 		@Override
 		public void removeElementAt(int arg0) {}
+
+		@Override
+		public void invalidateMe() {
+			rkt.removeChangeListener(ConfigurationComboBox.this);
+		}
 		
 	}
 	

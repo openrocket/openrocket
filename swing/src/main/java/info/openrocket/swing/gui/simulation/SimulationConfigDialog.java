@@ -63,6 +63,7 @@ public class SimulationConfigDialog extends JDialog {
 
 
 	private final WindowListener windowCloseCancelListener;
+	private final StateChangeListener modificationListener;
 	private final boolean initialIsSaved;		// Whether the document was saved before the dialog was opened
 	private boolean isModified = false;			// Whether the simulation has been modified
 	private final boolean isNewSimulation;		// Whether you are editing a new simulation, or an existing one
@@ -99,14 +100,15 @@ public class SimulationConfigDialog extends JDialog {
 			document.addUndoPosition("Edit simulations");
 		}
 
-		simulationList[0].addChangeListener(new StateChangeListener() {
+		modificationListener = new StateChangeListener() {
 			@Override
 			public void stateChanged(EventObject e) {
 				isModified = true;
 				setTitle("* " + getTitle());			// Add component changed indicator to the title
 				simulationList[0].removeChangeListener(this);	// Only do this once
 			}
-		});
+		};
+		simulationList[0].addChangeListener(modificationListener);
 
 		this.setLayout(new BorderLayout());
 
@@ -482,6 +484,13 @@ public class SimulationConfigDialog extends JDialog {
 
 	private boolean isMultiCompEdit() {
 		return simulationList.length > 1;
+	}
+
+	@Override
+	public void dispose() {
+		simulationList[0].removeChangeListener(modificationListener);
+		GUIUtil.setNullModels(this);
+		super.dispose();
 	}
 
 	private void closeDialog() {

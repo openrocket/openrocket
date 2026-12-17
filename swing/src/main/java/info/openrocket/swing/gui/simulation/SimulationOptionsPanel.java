@@ -54,9 +54,11 @@ import info.openrocket.core.startup.Application;
 import info.openrocket.core.preferences.ApplicationPreferences;
 import info.openrocket.core.unit.UnitGroup;
 import info.openrocket.core.util.GeodeticComputationStrategy;
+import info.openrocket.core.util.StateChangeListener;
 
 import info.openrocket.core.simulation.SimulationStepperMethod;
 import net.miginfocom.swing.MigLayout;
+import info.openrocket.swing.gui.Resettable;
 import info.openrocket.swing.gui.SpinnerEditor;
 import info.openrocket.swing.gui.adaptors.DoubleModel;
 import info.openrocket.swing.gui.adaptors.EnumModel;
@@ -73,7 +75,7 @@ import info.openrocket.swing.simulation.extension.SwingSimulationExtensionConfig
 
 import com.google.inject.Key;
 
-class SimulationOptionsPanel extends JPanel {
+class SimulationOptionsPanel extends JPanel implements Resettable {
 
 	private static final long serialVersionUID = -5251458539346201239L;
 
@@ -101,6 +103,7 @@ class SimulationOptionsPanel extends JPanel {
 	private final JCheckBox fixedRandomSeedCheckBox;
 	private final JTextField randomSeedField;
 	private final FlatLafOutlines.Validator randomSeedValidator;
+	private final StateChangeListener lookupSummaryListener;
 	private boolean updatingRandomSeedControls;
 
 	private static Color textColor;
@@ -470,9 +473,16 @@ class SimulationOptionsPanel extends JPanel {
 
 		updateCurrentExtensions();
 
-		options.addChangeListener(e -> SwingUtilities.invokeLater(this::updateLookupSummary));
+		lookupSummaryListener = e -> SwingUtilities.invokeLater(this::updateLookupSummary);
+		options.addChangeListener(lookupSummaryListener);
 		updateLookupSummary();
 
+	}
+
+	@Override
+	public void resetModel() {
+		options.removeChangeListener(lookupSummaryListener);
+		randomSeedValidator.close();
 	}
 
 	/**

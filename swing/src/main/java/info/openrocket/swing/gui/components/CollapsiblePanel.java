@@ -14,6 +14,8 @@ import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import info.openrocket.swing.gui.Resettable;
+import info.openrocket.swing.gui.util.GUIUtil;
 
 /**
  * A disclosure panel with a full-width header and content that can be removed
@@ -23,7 +25,7 @@ import com.formdev.flatlaf.FlatClientProperties;
  * arrow shape, scale, color, hover state, and focus indication remain
  * consistent with the rest of the application.</p>
  */
-public class CollapsiblePanel extends JPanel {
+public class CollapsiblePanel extends JPanel implements Resettable {
 	private static final long serialVersionUID = -4943638486882327964L;
 	private static final float HEADER_FONT_SIZE_REDUCTION = 1.0f;
 
@@ -103,6 +105,13 @@ public class CollapsiblePanel extends JPanel {
 	 */
 	public JToggleButton getHeaderButton() {
 		return headerButton;
+	}
+
+	@Override
+	public void resetModel() {
+		if (contentContainer != null && contentContainer.getParent() == null) {
+			GUIUtil.setNullModels(contentContainer);
+		}
 	}
 
 	@Override
