@@ -29,7 +29,7 @@ import java.util.Objects;
  */
 public class HUDPanel extends JPanel {
 	private static final Translator trans = Application.getTranslator();
-	private static final AerodynamicCalculator aerodynamicCalculator = new BarrowmanCalculator();
+	private final AerodynamicCalculator aerodynamicCalculator = new BarrowmanCalculator();
 
 	private final OpenRocketDocument document;
 	private final Rocket rocket;
@@ -100,7 +100,7 @@ public class HUDPanel extends JPanel {
 
 	/**
 	 * Recomputes the rocket information on the EDT. Simulation workers fire document events and the GL thread
-	 * attaches the scene from their own threads, while the aerodynamic calculator is shared and not thread-safe.
+	 * attaches the scene from their own threads, while the aerodynamic calculator is not thread-safe.
 	 *
 	 * @param forceRepaint whether to request a HUD repaint regardless of the rate limit
 	 */

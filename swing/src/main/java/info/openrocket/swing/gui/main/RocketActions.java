@@ -91,6 +91,7 @@ public class RocketActions {
 	private final BasicFrame parentFrame;
 	private final DocumentSelectionModel selectionModel;
 	private final SimulationPanel simulationPanel;
+	private final ClipboardListener clipboardListener = this::updateActions;
 
 
 	private final RocketAction deleteAction;
@@ -141,12 +142,7 @@ public class RocketActions {
 		this.showAllComponentsAction = new ShowAllComponentsAction();
 		this.toggleActiveAction = new ToggleActiveAction();
 
-		OpenRocketClipboard.addClipboardListener(new ClipboardListener() {
-			@Override
-			public void clipboardChanged() {
-				updateActions();
-			}
-		});
+		OpenRocketClipboard.addClipboardListener(clipboardListener);
 		updateActions();
 
 		// Update all actions when tree selection, simulation selection or rocket changes
@@ -169,6 +165,10 @@ public class RocketActions {
 				updateActions();
 			}
 		});
+	}
+
+	void dispose() {
+		OpenRocketClipboard.removeClipboardListener(clipboardListener);
 	}
 
 	/**
@@ -955,9 +955,11 @@ public class RocketActions {
 
 		@Override
 		public void actionPerformed(ActionEvent e) {
-			if (isSimulationSelected()) {
+			if (isSimulationSelected() && simulationPanel != null) {
 				simulationPanel.getDeleteSimulationAction().actionPerformed(e);
-				parentFrame.selectTab(BasicFrame.SIMULATION_TAB);
+				if (parentFrame != null) {
+					parentFrame.selectTab(BasicFrame.SIMULATION_TAB);
+				}
 			} else {
 				deleteComponents();
 			}
@@ -996,7 +998,7 @@ public class RocketActions {
 		@Override
 		public void clipboardChanged() {
 			this.setEnabled(isDeletable(selectionModel.getSelectedComponent()) ||
-					simulationPanel.getDeleteSimulationAction().isEnabled());
+					(simulationPanel != null && simulationPanel.getDeleteSimulationAction().isEnabled()));
 		}
 	}
 
