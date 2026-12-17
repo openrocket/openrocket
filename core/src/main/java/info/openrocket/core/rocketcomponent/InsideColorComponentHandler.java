@@ -1,10 +1,6 @@
 package info.openrocket.core.rocketcomponent;
 
 import info.openrocket.core.appearance.Appearance;
-import info.openrocket.core.appearance.Decal;
-import info.openrocket.core.util.StateChangeListener;
-
-import java.util.EventObject;
 
 /**
  * This component handles the necessary functionalities of an
@@ -46,20 +42,9 @@ public class InsideColorComponentHandler {
             }
         }
 
+        component.detachDecalListeners();
         this.insideAppearance = appearance;
-        if (this.insideAppearance != null) {
-            Decal d = this.insideAppearance.getTexture();
-            if (d != null) {
-                d.getImage().addChangeListener(new StateChangeListener() {
-
-                    @Override
-                    public void stateChanged(EventObject e) {
-                        component.fireComponentChangeEvent(ComponentChangeEvent.TEXTURE_CHANGE);
-                    }
-
-                });
-            }
-        }
+        component.attachDecalListeners();
         component.fireComponentChangeEvent(ComponentChangeEvent.NONFUNCTIONAL_CHANGE);
     }
 
