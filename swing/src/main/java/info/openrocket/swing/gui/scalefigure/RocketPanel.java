@@ -9,6 +9,7 @@ import info.openrocket.core.arch.SystemInfo;
 import info.openrocket.core.componentanalysis.CAParameters;
 import info.openrocket.core.document.OpenRocketDocument;
 import info.openrocket.core.document.Simulation;
+import info.openrocket.core.document.events.DocumentChangeListener;
 import info.openrocket.core.document.events.SimulationChangeEvent;
 import info.openrocket.core.l10n.Translator;
 import info.openrocket.core.logging.WarningSet;
@@ -287,6 +288,22 @@ public class RocketPanel extends JPanel implements TreeSelectionListener, Change
 	private FlightConfigurationId flightDataMotorID = null;
 
 	private SimulationWorker backgroundSimulationWorker = null;
+	// Snapshot of simulations currently subscribed to flightDataListener so they can be cleanly detached.
+	private List<Simulation> observedSimulations = List.of();
+	// Simulation currently supplying the flight-data overlay for the selected flight configuration, or null.
+	private Simulation displayedSimulation;
+	// Single shared listener refreshing the overlay/figures when an observed simulation's data or config changes.
+	private final StateChangeListener flightDataListener = event -> simulationChanged((Simulation) event.getSource());
+	// Rebinds flightDataListener when simulations are added, removed, or replaced by undo/redo.
+	private final DocumentChangeListener simulationListListener = event -> {
+		if (event instanceof SimulationChangeEvent) {
+			// Simulation completion also sends this event. Undo can replace the whole list.
+			if (event.getSource() instanceof OpenRocketDocument || observedSimulations.size() != getDocument().getSimulationCount()) {
+				observeSimulations(getDocument().getSimulations());
+			}
+			refreshFlightData();
+		}
+	};
 
 	private List<EventListener> listeners = new ArrayList<>();
 
@@ -1536,6 +1553,8 @@ public class RocketPanel extends JPanel implements TreeSelectionListener, Change
 
 		// Check whether to compute or not
 		if (!((SwingPreferences) Application.getPreferences()).computeFlightInBackground()) {
+			displayedSimulation = null;
+			flightDataFunctionalID = ModID.INVALID;
 			extraText.setSimulation(null);
 			extraText.setCalculatingData(false);
 			stopBackgroundSimulation();
@@ -1556,6 +1575,7 @@ public class RocketPanel extends JPanel implements TreeSelectionListener, Change
 
 		// Check that configuration has motors
 		if (!curConfig.hasMotors()) {
+			displayedSimulation = null;
 			extraText.setSimulation(null);
 			extraText.setFlightData(FlightData.NaN_DATA);
 			extraText.setCalculatingData(false);
@@ -1571,20 +1591,67 @@ public class RocketPanel extends JPanel implements TreeSelectionListener, Change
 			updateSims(false);
 		}
 
-		// Update flight data and add flight data update trigger upon simulation changes
-		for (Simulation sim : document.getSimulations()) {
-			sim.addChangeListener(new StateChangeListener() {
-				@Override
-				public void stateChanged(EventObject e) {
-					if (updateFlightData(sim) && sim.getFlightConfigurationId() == document.getSelectedConfiguration().getFlightConfigurationID()) {
-						// TODO: HIGH: this gets updated for every sim run; not necessary...
-						updateFigures();
-					}
+		refreshFlightData();
+	}
+
+	@Override
+	public void addNotify() {
+		super.addNotify();
+		document.addDocumentChangeListener(simulationListListener);
+		observeSimulations(document.getSimulations());
+		refreshFlightData();
+	}
+
+	@Override
+	public void removeNotify() {
+		document.removeDocumentChangeListener(simulationListListener);
+		observeSimulations(List.of());
+		displayedSimulation = null;
+		super.removeNotify();
+	}
+
+	private void observeSimulations(List<Simulation> simulations) {
+		for (Simulation sim : observedSimulations) {
+			sim.removeChangeListener(flightDataListener);
+		}
+		observedSimulations = simulations;
+		for (Simulation sim : observedSimulations) {
+			sim.addChangeListener(flightDataListener);
+		}
+	}
+
+	private void simulationChanged(Simulation simulation) {
+		if (!SwingUtilities.isEventDispatchThread()) {
+			SwingUtilities.invokeLater(() -> simulationChanged(simulation));
+			return;
+		}
+		if (!isDisplayable() || (simulation != displayedSimulation &&
+				!simulation.getFlightConfigurationId().equals(document.getSelectedConfiguration().getId()))) {
+			return;
+		}
+		Simulation previous = displayedSimulation;
+		refreshFlightData();
+		if (simulation == previous || simulation == displayedSimulation) {
+			updateFigures();
+		}
+	}
+
+	private void refreshFlightData() {
+		Simulation selected = null;
+		FlightConfiguration config = document.getSelectedConfiguration();
+		boolean enabled = ((SwingPreferences) Application.getPreferences()).computeFlightInBackground();
+		if (enabled && config.hasMotors()) {
+			for (Simulation sim : document.getSimulations()) {
+				if (sim.getFlightConfigurationId().equals(config.getId())) {
+					selected = sim;
+					break;
 				}
-			});
-			if (updateFlightData(sim)) {
-				break;
 			}
+		}
+		displayedSimulation = selected;
+		extraText.setSimulation(selected);
+		if (selected == null && enabled) {
+			extraText.setFlightData(FlightData.NaN_DATA);
 		}
 	}
 
@@ -1624,22 +1691,6 @@ public class RocketPanel extends JPanel implements TreeSelectionListener, Change
 	}
 
 	/**
-	 * Update the flight data text with the data of {sim}. Only update if sim is the simulation of the current flight
-	 * configuration.
-	 *
-	 * @param sim: simulation from which the flight data is taken
-	 * @return true if the flight data was updated, false if not
-	 */
-	private boolean updateFlightData(Simulation sim) {
-		FlightConfigurationId curID = document.getSelectedConfiguration().getFlightConfigurationID();
-		if (sim.getFlightConfigurationId().compareTo(curID) == 0) {
-			extraText.setSimulation(sim);
-			return true;
-		}
-		return false;
-	}
-
-	/**
 	 * Runs a new background simulation for simulations *sims*. It will run all the simulations in sims sequentially
 	 * in the background.
 	 *
@@ -1649,12 +1700,6 @@ public class RocketPanel extends JPanel implements TreeSelectionListener, Change
 	private void runBackgroundSimulations(List<Simulation> sims, Rocket rkt) {
 		if (sims.size() == 0) {
 			extraText.setCalculatingData(false);
-			for (Simulation sim : document.getSimulations()) {
-				if (updateFlightData(sim)) {
-					return;
-				}
-			}
-			extraText.setFlightData(FlightData.NaN_DATA);
 			return;
 		}
 
