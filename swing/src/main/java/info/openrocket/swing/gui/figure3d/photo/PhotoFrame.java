@@ -281,9 +281,9 @@ public class PhotoFrame extends JFrame {
 
 		if (FileHelper.confirmWrite(file, chooser.getSelectedFile(), PhotoFrame.this)) {
 			try {
-				ImageIO.write(image, "png", file);
+				FileHelper.savePNG(image, file);
 			} catch (IOException e) {
-				throw new Error(e);
+				FileHelper.errorWriting(e, this);
 			}
 		}
 	}

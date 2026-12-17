@@ -6,6 +6,7 @@ import info.openrocket.core.l10n.L10N;
 import info.openrocket.core.l10n.Translator;
 import info.openrocket.core.logging.Markers;
 import info.openrocket.core.startup.Application;
+import info.openrocket.core.util.FileUtils;
 
 import javax.imageio.ImageIO;
 import javax.swing.JOptionPane;
@@ -18,8 +19,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.awt.Component;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -230,6 +233,22 @@ public final class FileHelper {
 		return confirmWrite(file, parent);
 	}
 
+
+	/** Replace the destination only after the PNG writer has finished and closed its output. */
+	public static void savePNG(BufferedImage image, File file) throws IOException {
+		if (file.exists() && (!file.isFile() || !file.canWrite())) {
+			throw new IOException("Cannot write to " + file);
+		}
+		File temporary = File.createTempFile("ORImage", ".tmp", file.getAbsoluteFile().getParentFile());
+		try {
+			if (!ImageIO.write(image, "png", temporary)) {
+				throw new IOException("No PNG writer available");
+			}
+			FileUtils.replaceFile(temporary, file);
+		} finally {
+			Files.deleteIfExists(temporary.toPath());
+		}
+	}
 
 	/**
 	 * Display an error message to the user that writing a file failed.

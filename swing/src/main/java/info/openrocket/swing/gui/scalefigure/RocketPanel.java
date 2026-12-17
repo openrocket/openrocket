@@ -2167,13 +2167,9 @@ public class RocketPanel extends JPanel implements TreeSelectionListener, Change
 		if (FileHelper.confirmWrite(file, fileChooser.getSelectedFile(), RocketPanel.this)) {
 			Application.getPreferences().setDefaultDirectory(fileChooser.getCurrentDirectory());
 			try {
-				ImageIO.write(image, "png", file);
+				FileHelper.savePNG(image, file);
 			} catch (IOException ex) {
-				log.error("Failed to save design view image", ex);
-				JOptionPane.showMessageDialog(this,
-						"Failed to save image: " + ex.getMessage(),
-						"Error",
-						JOptionPane.ERROR_MESSAGE);
+				FileHelper.errorWriting(ex, this);
 			}
 		}
 	}
