@@ -25,6 +25,7 @@ import info.openrocket.swing.gui.figure3d.scene.properties.DisplaySettings;
 import info.openrocket.swing.gui.figure3d.scene.properties.RenderingConfiguration;
 import info.openrocket.swing.gui.figure3d.scene.properties.VisualEffectsSettings;
 import info.openrocket.swing.gui.figure3d.ui.GLScenePanel;
+import info.openrocket.swing.gui.figure3d.utils.ColorUtils;
 import info.openrocket.swing.gui.figure3d.photo.sky.Sky;
 import info.openrocket.swing.gui.figure3d.photo.sky.builtin.Lake;
 import info.openrocket.swing.gui.figure3d.photo.sky.builtin.Meadow;
@@ -730,22 +731,20 @@ public class PhotoPanel extends JPanel implements SharedCanvasRenderScheduler.Cl
 				return createTextureBackground(selectedSky, skyColor, alpha);
 			}
 			default -> {
-				return new SolidColorBackground(
-						skyColor.getRed() / 255.0f,
-						skyColor.getGreen() / 255.0f,
-						skyColor.getBlue() / 255.0f,
-						alpha);
+				return createSolidBackground(skyColor, alpha);
 			}
 		}
 	}
 
+	static SolidColorBackground createSolidBackground(ORColor color, float alpha) {
+		Vector3f linear = ColorUtils.srgbToLinear(new Vector3f(
+				color.getRed() / 255.0f, color.getGreen() / 255.0f, color.getBlue() / 255.0f));
+		return new SolidColorBackground(linear.x, linear.y, linear.z, alpha);
+	}
+
 	private Background createTextureBackground(Sky selectedSky, ORColor skyColor, float alpha) {
 		if (selectedSky == null) {
-			return new SolidColorBackground(
-					skyColor.getRed() / 255.0f,
-					skyColor.getGreen() / 255.0f,
-					skyColor.getBlue() / 255.0f,
-					alpha);
+			return createSolidBackground(skyColor, alpha);
 		}
 
 		try {
@@ -772,11 +771,7 @@ public class PhotoPanel extends JPanel implements SharedCanvasRenderScheduler.Cl
 		}
 
 		log.warn("Photo Studio sky '{}' does not have a mapped background; falling back to solid color", selectedSky);
-		return new SolidColorBackground(
-				skyColor.getRed() / 255.0f,
-				skyColor.getGreen() / 255.0f,
-				skyColor.getBlue() / 255.0f,
-				alpha);
+		return createSolidBackground(skyColor, alpha);
 	}
 
 	private void applyLighting(Scene scene, RenderingConfiguration config) {

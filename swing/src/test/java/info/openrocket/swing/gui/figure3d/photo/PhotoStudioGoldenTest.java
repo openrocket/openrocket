@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import javax.swing.JFrame;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
 import java.awt.image.BufferedImage;
@@ -93,6 +94,32 @@ class PhotoStudioGoldenTest extends BaseTestCase {
 					settings.setMotionBlurred(true);
 					settings.setMotionBlurAmount(9.0);
 				}, EFFECT_TOLERANCE);
+	}
+
+	@Test
+	void solidPhotoBackgroundPreservesSelectedSrgbAndOpacity() throws Exception {
+		Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(),
+				"Photo Studio solid background test requires a live graphical environment");
+		OpenRocketDocument document = GoldenImageTestSupport.createStyledRocketDocument();
+		PhotoSettings settings = createBaseSettings();
+		PhotoHarness harness = createHarness(document, settings);
+		try {
+			for (ORColor color : new ORColor[] { new ORColor(128, 128, 128), new ORColor(100, 160, 220, 127) }) {
+				GoldenImageTestSupport.onEdt(() -> {
+					settings.setBackgroundType(PhotoSettings.BackgroundType.SOLID_COLOR);
+					settings.setSkyColor(color);
+					return null;
+				});
+				BufferedImage image = capture(harness.panel);
+				Color corner = new Color(image.getRGB(5, 5), true);
+				assertEquals(color.getRed(), corner.getRed(), 1);
+				assertEquals(color.getGreen(), corner.getGreen(), 1);
+				assertEquals(color.getBlue(), corner.getBlue(), 1);
+				assertEquals(color.getAlpha(), corner.getAlpha(), 1);
+			}
+		} finally {
+			dispose(harness);
+		}
 	}
 
 	@Test
