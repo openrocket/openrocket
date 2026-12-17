@@ -3,6 +3,7 @@
  */
 package info.openrocket.swing.gui.print.visitor;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 
@@ -40,10 +41,12 @@ import info.openrocket.core.rocketcomponent.Transition;
 import info.openrocket.core.unit.Unit;
 import info.openrocket.core.unit.UnitGroup;
 
+import com.itextpdf.text.BadElementException;
 import com.itextpdf.text.Chunk;
 import com.itextpdf.text.Document;
 import com.itextpdf.text.DocumentException;
 import com.itextpdf.text.Element;
+import com.itextpdf.text.ExceptionConverter;
 import com.itextpdf.text.Image;
 import com.itextpdf.text.Paragraph;
 import com.itextpdf.text.Phrase;
@@ -371,7 +374,7 @@ public class PartsDetailVisitorStrategy {
             }
         }
         catch (DocumentException e) {
-            log.error("Could not write last cell to document.", e);
+            throw new ExceptionConverter(e);
         }
     }
 
@@ -544,8 +547,8 @@ public class PartsDetailVisitorStrategy {
         try {
             img = Image.getInstance(writer, awtImage, 0.25f);
         }
-        catch (Exception e) {
-            log.error("Could not write image to document.", e);
+        catch (IOException | BadElementException e) {
+            throw new ExceptionConverter(e);
         }
 
         grid.addCell(iconToImage(theFinSet));
@@ -697,7 +700,8 @@ public class PartsDetailVisitorStrategy {
                     }
                 }
             }
-            catch (Exception e) {
+            catch (IOException | BadElementException e) {
+                log.debug("Could not convert component icon to PDF image.", e);
             }
         }
         PdfPCell cell = new PdfPCell();

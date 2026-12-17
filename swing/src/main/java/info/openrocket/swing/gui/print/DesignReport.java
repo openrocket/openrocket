@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 
 import com.itextpdf.text.Document;
 import com.itextpdf.text.DocumentException;
+import com.itextpdf.text.ExceptionConverter;
 import com.itextpdf.text.Element;
 import com.itextpdf.text.Paragraph;
 import com.itextpdf.text.Rectangle;
@@ -319,7 +320,7 @@ public class DesignReport {
 				firstMotor = false;
 			}
 		} catch (DocumentException e) {
-			log.error("Could not modify document.", e);
+			throw new ExceptionConverter(e);
 		}
 	}
 	
@@ -589,7 +590,7 @@ public class DesignReport {
 				c.setTop(0);
 				parent.addCell(c);
 			} catch (DocumentException e) {
-				log.error("Could not add flight data to document.", e);
+				throw new ExceptionConverter(e);
 			}
 		}
 	}

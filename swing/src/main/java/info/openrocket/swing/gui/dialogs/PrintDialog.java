@@ -11,6 +11,7 @@ import java.awt.event.ActionListener;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
@@ -38,6 +39,7 @@ import info.openrocket.core.document.Simulation;
 import info.openrocket.core.l10n.Translator;
 import info.openrocket.core.rocketcomponent.Rocket;
 import info.openrocket.core.startup.Application;
+import info.openrocket.core.util.FileUtils;
 
 import net.miginfocom.swing.MigLayout;
 import info.openrocket.swing.gui.print.PrintController;
@@ -313,9 +315,20 @@ public class PrintDialog extends JDialog implements TreeSelectionListener {
 		PrintController controller = new PrintController();
 		controller.setWindow(this.getOwner());
 		controller.setMonteCarloReportData(report.monteCarloData());
-		controller.print(document, report.printables().iterator(), new FileOutputStream(f),
-		                 settings, rotation, updateSimulations);
-		return f;
+		if (f.exists() && (!f.isFile() || !f.canWrite())) {
+			throw new IOException("Cannot write to " + f);
+		}
+		File temporary = File.createTempFile("ORReport", ".tmp", f.getAbsoluteFile().getParentFile());
+		try {
+			try (FileOutputStream out = new FileOutputStream(temporary)) {
+				controller.print(document, report.printables().iterator(), out,
+						settings, rotation, updateSimulations);
+			}
+			FileUtils.replaceFile(temporary, f);
+			return f;
+		} finally {
+			Files.deleteIfExists(temporary.toPath());
+		}
 	}
 
 	private PreparedReport prepareReport() {

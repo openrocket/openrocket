@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import com.itextpdf.text.Chunk;
 import com.itextpdf.text.Document;
 import com.itextpdf.text.DocumentException;
+import com.itextpdf.text.ExceptionConverter;
 import com.itextpdf.text.Font;
 import com.itextpdf.text.Paragraph;
 
@@ -98,7 +99,7 @@ public class PrintUtilities implements Printable {
 			p.add(sectionHeader);
 			document.add(p);
 		} catch (DocumentException e) {
-			log.error("Could not add paragraph.", e);
+			throw new ExceptionConverter(e);
 		}
 	}
 }
