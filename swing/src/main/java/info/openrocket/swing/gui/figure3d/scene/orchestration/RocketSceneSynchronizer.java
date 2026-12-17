@@ -106,9 +106,9 @@ public class RocketSceneSynchronizer implements ComponentChangeListener {
 			return;
 		}
 
-		// Check for changes that only affect rendered appearance and not geometry/structure.
-		// These can be handled with a lightweight update and should not reset the camera.
-		if (isAppearanceOnlySceneChange(e)) {
+		// A pending rebuild supersedes lightweight updates. Refresh its captured
+		// materials too, even when the 3D canvas is hidden and GL work is paused.
+		if (isAppearanceOnlySceneChange(e) && !snapshotBuildQueued.get() && pendingSnapshot.get() == null) {
 			queueAppearanceUpdates(e.getSource());
 		} else {
 			queueRebuild(requestedCameraUpdate);
@@ -166,7 +166,7 @@ public class RocketSceneSynchronizer implements ComponentChangeListener {
 	}
 
 	private void queueAppearanceUpdate(RocketComponent component) {
-		if (component == null || disposed.get() || pendingSnapshot.get() != null) {
+		if (component == null || disposed.get()) {
 			return;
 		}
 		pendingAppearanceUpdates.add(new PendingAppearanceUpdate(

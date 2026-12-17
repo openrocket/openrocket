@@ -317,6 +317,34 @@ class RocketSceneSynchronizerTest extends BaseTestCase {
 	}
 
 	@Test
+	void appearanceChangeAfterSnapshotBuildReachesTheNextFrame() throws Exception {
+		Scene3DOrchestrator orchestrator = mock(Scene3DOrchestrator.class);
+		when(orchestrator.getRenderingConfiguration()).thenReturn(new RenderingConfiguration());
+		when(orchestrator.getCameraController()).thenReturn(mock(CameraControls.class));
+		Rocket rocket = new Rocket();
+		AtomicReference<RocketSceneSnapshot> modelState = new AtomicReference<>(mock(RocketSceneSnapshot.class));
+		RocketSceneSnapshot updated = mock(RocketSceneSnapshot.class);
+		List<RocketSceneSnapshot> prepared = new ArrayList<>();
+		RocketSceneSynchronizer synchronizer = new RocketSceneSynchronizer(orchestrator, emptyScene(), rocket,
+				modelState::get, (snapshot, configuration) -> {
+					prepared.add(snapshot);
+					return mock(RocketMeshBuilder.PreparedSnapshot.class);
+				});
+
+		// In Side view the EDT builds the snapshot, but the GL task waits until 3D resumes.
+		synchronizer.componentChanged(new ComponentChangeEvent(rocket, ComponentChangeEvent.GRAPHIC_CHANGE));
+		drainEdt();
+		modelState.set(updated);
+		synchronizer.componentChanged(new ComponentChangeEvent(rocket, ComponentChangeEvent.NONFUNCTIONAL_CHANGE));
+		drainEdt();
+
+		ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+		verify(orchestrator).enqueueGlTask(task.capture());
+		task.getValue().run();
+		assertEquals(List.of(updated), prepared);
+	}
+
+	@Test
 	void rebuildReportedDuringSnapshotConstructionSchedulesTheNewestState() throws Exception {
 		SceneView scene = emptyScene();
 		Scene3DOrchestrator orchestrator = mock(Scene3DOrchestrator.class);
