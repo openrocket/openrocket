@@ -731,6 +731,10 @@ public class RocketFigure3d extends JPanel implements SharedCanvasRenderSchedule
 		requestRenderNow();
 	}
 
+	public void setAnalysisConditions(RocketInfoContextHelper.AnalysisConditions analysis) {
+		hudPanel.setAnalysisConditions(analysis);
+	}
+
 	public void setCaretPositions(CoordinateIF cg, CoordinateIF cp) {
 		markDirty();
 		RocketInfoContextHelper.applyCgAndCp(rocketInfo, cg, cp);

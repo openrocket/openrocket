@@ -1467,36 +1467,12 @@ public class RocketPanel extends JPanel implements TreeSelectionListener, Change
 		final double rotation = figure.getRotation(true);
 
 		FlightConfiguration curConfig = document.getSelectedConfiguration();
-		// TODO: MEDIUM: User-definable conditions
-		FlightConditions conditions = new FlightConditions(curConfig);
-
+		RocketInfoContextHelper.AnalysisConditions analysis = new RocketInfoContextHelper.AnalysisConditions(
+				cpMach, cpAOA, cpRoll, cpTheta);
+		FlightConditions conditions = analysis.forConfiguration(curConfig);
 		extraText.setCurrentConfig(curConfig);
-
-		if (!Double.isNaN(cpMach)) {
-			conditions.setMach(cpMach);
-			extraText.setMach(cpMach);
-		} else {
-			conditions.setMach(Application.getPreferences().getDefaultMach());
-			extraText.setMach(Application.getPreferences().getDefaultMach());
-		}
-
-		if (!Double.isNaN(cpAOA)) {
-			conditions.setAOA(cpAOA);
-		} else {
-			conditions.setAOA(0);
-		}
-		extraText.setAOA(cpAOA);
-
-		if (!Double.isNaN(cpRoll)) {
-			conditions.setRollRate(cpRoll);
-		} else {
-			conditions.setRollRate(0);
-		}
-
-		if (!Double.isNaN(cpTheta)) {
-			conditions.setTheta(cpTheta);
-		}
-		extraText.setTheta(cpTheta);
+		analysis.applyLabels(extraText);
+		figure3d.setAnalysisConditions(analysis);
 		RocketInfoContextHelper.RocketPhysics physics = RocketInfoContextHelper.computePhysics(
 				curConfig, conditions, warnings, aerodynamicCalculator, Double.isNaN(cpTheta), extraText);
 		cp = physics.cp();

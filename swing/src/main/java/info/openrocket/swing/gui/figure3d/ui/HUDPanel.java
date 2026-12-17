@@ -12,6 +12,7 @@ import info.openrocket.core.rocketcomponent.Rocket;
 import info.openrocket.core.startup.Application;
 import info.openrocket.core.util.StateChangeListener;
 import info.openrocket.swing.gui.figureelements.RocketInfoContextHelper;
+import info.openrocket.swing.gui.figureelements.RocketInfoContextHelper.AnalysisConditions;
 import info.openrocket.swing.gui.figure3d.scene.orchestration.Scene3DOrchestrator;
 import info.openrocket.swing.gui.figureelements.RocketInfo;
 
@@ -21,6 +22,7 @@ import java.awt.Color;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.util.Objects;
 
 /**
  * Paints rocket information over the 3D scene and rate-limits model-driven updates.
@@ -33,6 +35,7 @@ public class HUDPanel extends JPanel {
 	private final Rocket rocket;
 	private volatile Scene3DOrchestrator scene3DOrchestrator;
 	private final RocketInfo rocketInfo;
+	private volatile AnalysisConditions analysis = new AnalysisConditions(Double.NaN, Double.NaN, Double.NaN, Double.NaN);
 	private volatile boolean panModeEnabled;
 
 	private volatile boolean needsRepaint = true;
@@ -153,18 +156,29 @@ public class HUDPanel extends JPanel {
 		}
 	}
 
+	public void setAnalysisConditions(AnalysisConditions analysis) {
+		AnalysisConditions next = Objects.requireNonNull(analysis, "analysis");
+		if (next.equals(this.analysis)) {
+			return;
+		}
+		this.analysis = next;
+		next.applyLabels(rocketInfo);
+		needsRepaint = true;
+		if (hudUpdateListener != null) {
+			hudUpdateListener.markHudForUpdate();
+		}
+	}
+
 	private void refreshRocketInfo() {
 		FlightConfiguration currentConfiguration = rocket.getSelectedConfiguration();
 		rocketInfo.setCurrentConfig(currentConfiguration);
 		rocketInfo.setCalculatingData(false);
 
 		WarningSet warnings = new WarningSet();
-		FlightConditions conditions = new FlightConditions(currentConfiguration);
-		conditions.setMach(Application.getPreferences().getDefaultMach());
-		conditions.setAOA(0);
-		conditions.setRollRate(0);
+		FlightConditions conditions = analysis.forConfiguration(currentConfiguration);
+		analysis.applyLabels(rocketInfo);
 		RocketInfoContextHelper.computePhysics(currentConfiguration, conditions, warnings,
-				aerodynamicCalculator, true, rocketInfo);
+				aerodynamicCalculator, Double.isNaN(analysis.theta()), rocketInfo);
 
 		if (document != null) {
 			RocketInfoContextHelper.applyCurrentConfigurationSimulation(document, currentConfiguration, rocketInfo);
