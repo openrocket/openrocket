@@ -82,13 +82,18 @@ public class StringUtils {
 	 * @return the escaped string that can be safely used in a CSV file
 	 */
 	public static String escapeCSV(String input) {
+		return escapeCSV(input, ",");
+	}
+
+	/** Escape a field using the separator chosen for this export. */
+	public static String escapeCSV(String input, String fieldSeparator) {
 		if (input == null) {
 			return "";
 		}
 
 		// Check if we need to quote the string
 		boolean needsQuoting = input.contains("\"") ||
-				input.contains(",") ||
+				(fieldSeparator != null && !fieldSeparator.isEmpty() && input.contains(fieldSeparator)) ||
 				input.contains("\r") ||
 				input.contains("\n");
 

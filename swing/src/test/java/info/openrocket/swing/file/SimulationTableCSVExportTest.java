@@ -1,6 +1,7 @@
 package info.openrocket.swing.file;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -9,9 +10,13 @@ import javax.swing.JTable;
 import javax.swing.table.TableColumnModel;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import info.openrocket.core.document.OpenRocketDocument;
 import info.openrocket.core.document.Simulation;
+import info.openrocket.core.logging.Warning;
+import info.openrocket.core.logging.WarningSet;
 import info.openrocket.core.simulation.FlightData;
 import info.openrocket.swing.gui.adaptors.Column;
 import info.openrocket.swing.gui.adaptors.ColumnTableModel;
@@ -331,5 +336,67 @@ public class SimulationTableCSVExportTest extends BaseTestCase {
 			}, "Should not throw exception for column count: " + finalColumnCount);
 		}
 	}
-}
 
+	@ParameterizedTest
+	@ValueSource(strings = { ",", ";", " ", "\t", "|" })
+	public void escapeHeadersWarningsAndNamesWithTheSelectedSeparator(String separator) {
+		OpenRocketDocument document = mock(OpenRocketDocument.class);
+		JTable table = mock(JTable.class);
+		ColumnTableModel model = mock(ColumnTableModel.class);
+		when(model.getColumnCount()).thenReturn(3);
+		when(model.getColumnName(1)).thenReturn("Run" + separator + "warnings");
+		when(model.getColumnName(2)).thenReturn("Name");
+		when(model.getRowCount()).thenReturn(1);
+		when(model.getValueAt(0, 2)).thenReturn("Test" + separator + "Copy");
+		Simulation simulation = mock(Simulation.class);
+		when(document.getSimulation(0)).thenReturn(simulation);
+		when(simulation.hasSummaryData()).thenReturn(true);
+		WarningSet warnings = new WarningSet();
+		warnings.add(Warning.fromString("Check" + separator + "motors"));
+		when(simulation.getSimulatedWarnings()).thenReturn(warnings);
+
+		SimulationTableCSVExport exporter = new SimulationTableCSVExport(document, table, model);
+		String csv = exporter.generateCSVData(separator, 6, false, false);
+		assertEquals("\"Run" + separator + "warnings\"" + separator + "Name\n" +
+				"\"Check" + separator + "motors\"" + separator + "\"Test" + separator + "Copy\"", csv);
+	}
+
+	@Test
+	public void clipboardStatusFollowsTheExportedRowAndEscapesDelimiters() {
+		OpenRocketDocument document = mock(OpenRocketDocument.class);
+		JTable table = mock(JTable.class);
+		ColumnTableModel model = mock(ColumnTableModel.class);
+		when(model.getColumnCount()).thenReturn(3);
+		when(model.getColumnName(1)).thenReturn("Warnings");
+		when(model.getColumnName(2)).thenReturn("Name");
+		when(table.getSelectedRows()).thenReturn(new int[] { 0, 1, 2 });
+		when(table.convertRowIndexToModel(0)).thenReturn(2);
+		when(table.convertRowIndexToModel(1)).thenReturn(0);
+		when(table.convertRowIndexToModel(2)).thenReturn(1);
+
+		Simulation pending = mock(Simulation.class);
+		Simulation incomplete = mock(Simulation.class);
+		Simulation finished = mock(Simulation.class);
+		when(document.getSimulation(2)).thenReturn(pending);
+		when(document.getSimulation(0)).thenReturn(incomplete);
+		when(document.getSimulation(1)).thenReturn(finished);
+		when(incomplete.hasSummaryData()).thenReturn(true);
+		when(incomplete.getSimulatedWarnings()).thenReturn(new WarningSet());
+		when(finished.hasSummaryData()).thenReturn(true);
+		when(finished.getSimulatedWarnings()).thenReturn(new WarningSet());
+		when(finished.getStatusDescription()).thenReturn("<html>Loaded\tfrom file</html>");
+		when(model.getValueAt(1, 2)).thenReturn("Finished\nrun");
+
+		SimulationTableCSVExport exporter = new SimulationTableCSVExport(document, table, model);
+		String file = exporter.generateCSVData("\t", 6, false, true);
+		assertEquals("Warnings\tName\n\t\"Finished\nrun\"", file);
+		String clipboard = exporter.generateCSVData("\t", 6, false, true, "Status");
+		assertEquals("Status\tWarnings\tName\n\"Loaded\tfrom file\"\t\t\"Finished\nrun\"", clipboard);
+
+		// Empty or null custom separator must not throw or quote plain cells
+		assertEquals("Plain", info.openrocket.core.util.StringUtils.escapeCSV("Plain", ""));
+		assertEquals("", info.openrocket.core.util.StringUtils.escapeCSV("", ""));
+		assertEquals("Plain", info.openrocket.core.util.StringUtils.escapeCSV("Plain", null));
+		assertEquals("\"Has \"\"quote\"\"\"", info.openrocket.core.util.StringUtils.escapeCSV("Has \"quote\"", ""));
+	}
+}

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
@@ -104,20 +105,29 @@ public class SimulationTableCSVExport {
 	 */
 	public String generateCSVData(String fieldSep, int precision,
 								  boolean isExponentialNotation, boolean onlySelected) {
+		return generateCSVData(fieldSep, precision, isExponentialNotation, onlySelected, null);
+	}
 
+	/** Include the status of each exported simulation when a header is provided for clipboard output. */
+	public String generateCSVData(String fieldSep, int precision, boolean isExponentialNotation,
+								  boolean onlySelected, String statusHeader) {
+		String sep = fieldSep == null ? "" : fieldSep;
 		// Initialize and populate column name to units mapping
 		populateColumnNameToUnitsHashTable();
 
 		// Build the header row
 		StringBuilder csvOutput = new StringBuilder();
 		List<String> headerColumns = buildHeaderRow();
-		csvOutput.append(String.join(fieldSep, headerColumns));
+		if (statusHeader != null) {
+			headerColumns.add(0, statusHeader);
+		}
+		csvOutput.append(joinFields(headerColumns, sep));
 
 		// Get row indices to process (either selected rows or all rows)
 		int[] rowsToProcess = getRowsToProcess(onlySelected);
 
 		// Process each row and append to output
-		String warningDelimiter = fieldSep.equals("|") ? " ; " : " | ";
+		String warningDelimiter = "|".equals(sep) ? " ; " : " | ";
 
 		for (int viewRowIndex : rowsToProcess) {
 			// Convert view row index to model row index (handles sorting)
@@ -137,11 +147,21 @@ public class SimulationTableCSVExport {
 				continue;
 			}
 
+			if (statusHeader != null) {
+				String rawStatus = StringUtils.removeHTMLTags(document.getSimulation(modelRowIndex).getStatusDescription());
+				rowData.add(0, rawStatus == null ? "" : rawStatus);
+			}
+
 			// Append row to output
-			csvOutput.append("\n").append(String.join(fieldSep, rowData));
+			csvOutput.append("\n").append(joinFields(rowData, sep));
 		}
 
 		return csvOutput.toString();
+	}
+
+	private static String joinFields(List<String> fields, String separator) {
+		return fields.stream().map(field -> StringUtils.escapeCSV(field, separator))
+				.collect(Collectors.joining(separator));
 	}
 
 	/**
@@ -228,7 +248,7 @@ public class SimulationTableCSVExport {
 
 				if (cellValue != null) {
 					String formattedValue = formatCellValue(cellValue, precision, isExponentialNotation);
-					rowData.add(StringUtils.escapeCSV(formattedValue));
+					rowData.add(formattedValue);
 				} else {
 					rowData.add("");
 					nullCount++;
@@ -272,7 +292,7 @@ public class SimulationTableCSVExport {
 			warningIndex++;
 		}
 
-		return StringUtils.escapeCSV(warningsText.toString());
+		return warningsText.toString();
 	}
 
 	/**
