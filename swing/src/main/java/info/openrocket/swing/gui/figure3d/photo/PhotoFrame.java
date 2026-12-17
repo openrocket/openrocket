@@ -91,7 +91,7 @@ public class PhotoFrame extends JFrame {
 		this.currentDocument = document;
 		this.ownerWindowListener = new WindowAdapter() {
 			@Override
-			public void windowClosing(WindowEvent event) {
+			public void windowClosed(WindowEvent event) {
 				dispose();
 			}
 		};
