@@ -137,6 +137,11 @@ public class GeneralRocketSaver {
 						: new ProgressOutputStream(stream, estimateFileSize(doc, opts), progress);
 				save(dest.getName(), output, doc, opts);
 			}
+			// RASAero can produce XML and still report a validation error to the caller.
+			if (opts.getFileType() == FileType.RASAERO && !errors.isEmpty()) {
+				temporaryNewFile.delete();
+				return;
+			}
 			if (progress != null && !progress.beginCommit()) {
 				throw new CancellationException();
 			}

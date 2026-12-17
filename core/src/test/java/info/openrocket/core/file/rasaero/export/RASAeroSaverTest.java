@@ -14,9 +14,11 @@ import info.openrocket.core.database.motor.ThrustCurveMotorSetDatabase;
 import info.openrocket.core.document.OpenRocketDocument;
 import info.openrocket.core.document.OpenRocketDocumentFactory;
 import info.openrocket.core.document.Simulation;
+import info.openrocket.core.document.StorageOptions;
 import info.openrocket.core.file.DatabaseMotorFinder;
 import info.openrocket.core.file.DocumentLoadingContext;
 import info.openrocket.core.file.GeneralRocketLoader;
+import info.openrocket.core.file.GeneralRocketSaver;
 import info.openrocket.core.file.RocketLoadException;
 import info.openrocket.core.file.rasaero.RASAeroCommonConstants;
 import info.openrocket.core.file.rasaero.importt.RASAeroLoader;
@@ -57,12 +59,14 @@ import info.openrocket.core.util.TestRockets;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -70,6 +74,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -106,6 +111,63 @@ public class RASAeroSaverTest {
         Injector injector = Guice.createInjector(Modules.override(applicationModule).with(debugTranslator),
                 pluginModule, dbOverrides);
         Application.setInjector(injector);
+    }
+
+    @Test
+    public void writeFailureReachesTheExportErrorHandlerAndCleansTemporaryFile(@TempDir Path directory) throws Exception {
+        OpenRocketDocument document = loadRocket("01.One-stage.ork");
+        OutputStream closed = OutputStream.nullOutputStream();
+        closed.close();
+        Assertions.assertThrows(IOException.class, () -> new RASAeroSaver().save(
+                closed, document, new StorageOptions(), new WarningSet(), new ErrorSet()));
+
+        StorageOptions orkOptions = new StorageOptions();
+        orkOptions.setFileType(StorageOptions.FileType.OPENROCKET);
+        GeneralRocketSaver failingIoSaver = new GeneralRocketSaver() {
+            @Override
+            public void saveAllPartsZipFile(OutputStream output, OpenRocketDocument doc, StorageOptions opts,
+                    java.util.Set<info.openrocket.core.appearance.DecalImage> decals) throws IOException {
+                throw new IOException("Simulated write failure");
+            }
+        };
+        Path orkFile = directory.resolve("design.ork");
+        Assertions.assertThrows(IOException.class, () -> failingIoSaver.save(orkFile.toFile(), document, orkOptions));
+
+        StorageOptions options = new StorageOptions();
+        options.setFileType(StorageOptions.FileType.RASAERO);
+        Path file = directory.resolve("design.CDX1");
+        Assertions.assertThrows(IllegalStateException.class, () -> new GeneralRocketSaver().save(
+                file.toFile(), document, options, p -> {
+                    throw new IllegalStateException("Simulated stream failure");
+                }));
+        try (Stream<Path> files = Files.list(directory)) {
+            assertEquals(0, files.count());
+        }
+    }
+
+    @Test
+    public void invalidExportDoesNotReplaceOrCreateAFile(@TempDir Path directory) throws Exception {
+        OpenRocketDocument document = loadRocket("01.One-stage.ork");
+        StorageOptions options = new StorageOptions();
+        options.setFileType(StorageOptions.FileType.RASAERO);
+        GeneralRocketSaver saver = new GeneralRocketSaver();
+        Path file = directory.resolve("design.CDX1");
+        saver.save(file.toFile(), document, options);
+        assertTrue(saver.getErrors().isEmpty());
+        String original = Files.readString(file);
+        assertTrue(original.contains("<RASAeroDocument>"));
+
+        document.getRocket().getStage(0).removeChild(0);
+        saver.save(file.toFile(), document, options);
+        assertFalse(saver.getErrors().isEmpty());
+        assertEquals(original, Files.readString(file));
+
+        Files.delete(file);
+        saver.save(file.toFile(), document, options);
+        assertFalse(saver.getErrors().isEmpty());
+        try (Stream<Path> files = Files.list(directory)) {
+            assertEquals(0, files.count());
+        }
     }
 
     @Test
