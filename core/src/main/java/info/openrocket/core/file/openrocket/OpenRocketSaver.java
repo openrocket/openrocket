@@ -579,7 +579,7 @@ public class OpenRocketSaver extends RocketSaver {
 			writeln("<docmaterials>");
 			indent++;
 			for (Material m : docPrefs.getAllMaterials()) {
-				writeln("<material>" + m.toStorableString() + "</material>");
+				writeln("<material>" + TextUtil.escapeXML(m.toStorableString()) + "</material>");
 			}
 			indent--;
 			writeln("</docmaterials>");
