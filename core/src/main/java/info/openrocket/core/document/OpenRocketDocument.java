@@ -96,6 +96,7 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 	private final LinkedList<Rocket> undoHistory = new LinkedList<>();
 	private final LinkedList<String> undoDescription = new LinkedList<>();
 	private final LinkedList<ArrayList<Simulation>> undoSimulationHistory = new LinkedList<>();
+	private final LinkedList<ModID> undoModIDHistory = new LinkedList<>();
 	private boolean inUndoRedo = false;
 	
 	/**
@@ -115,8 +116,12 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 	private final ArrayList<UndoRedoListener> undoRedoListeners = new ArrayList<>(2);
 	
 	private File file = null;
-	private ModID modID = ModID.INVALID;
-	private ModID savedID = ModID.INVALID;
+	// Undoable rocket/simulation edit revision (restored via undoModIDHistory); starts at ZERO so INVALID stays a pure unsaved sentinel.
+	private ModID modID = ModID.ZERO;
+	private ModID savedID = ModID.ZERO; // modID at last save, or ModID.INVALID when setSaved(false)
+	// Persisted revision for changes not reverted by undo (e.g., DocumentPreferences, simulated flight data).
+	private ModID nonUndoableModID = ModID.ZERO;
+	private ModID savedNonUndoableModID = ModID.ZERO; // nonUndoableModID at last save, or ModID.INVALID
 	
 	private final StorageOptions storageOptions = new StorageOptions();
 	private final OBJExportOptions objOptions;
@@ -259,7 +264,7 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 	 * @return	if the current rocket is saved
 	 */
 	public boolean isSaved() {
-		return modID == savedID;
+		return modID == savedID && nonUndoableModID == savedNonUndoableModID;
 	}
 	
 	/**
@@ -267,10 +272,13 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 	 * @param saved	if the current rocket or none will be set to save
 	 */
 	public void setSaved(boolean saved) {
-		if (!saved)
+		if (!saved) {
 			this.savedID = ModID.INVALID;
-		else
+			this.savedNonUndoableModID = ModID.INVALID;
+		} else {
 			this.savedID = modID;
+			this.savedNonUndoableModID = nonUndoableModID;
+		}
 	}
 	
 	/**
@@ -613,6 +621,7 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 				undoHistory.removeFirst();
 				undoDescription.removeFirst();
 				undoSimulationHistory.removeFirst();
+				undoModIDHistory.removeFirst();
 				undoPosition--;
 			}
 		}
@@ -626,6 +635,7 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 		undoHistory.add(rocket.copyWithOriginalID());
 		undoDescription.add(null);
 		undoSimulationHistory.add(copySimulationsForUndo());
+		undoModIDHistory.add(modID);
 		nextDescription = description;
 		undoPosition++;
 	}
@@ -713,10 +723,12 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 		undoHistory.clear();
 		undoDescription.clear();
 		undoSimulationHistory.clear();
+		undoModIDHistory.clear();
 		
 		undoHistory.add(rocket.copyWithOriginalID());
 		undoDescription.add(null);
 		undoSimulationHistory.add(copySimulationsForUndo());
+		undoModIDHistory.add(modID);
 		undoPosition = 0;
 		
 		fireUndoRedoChangeEvent();
@@ -725,7 +737,9 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 	
 	@Override
 	public void componentChanged(ComponentChangeEvent e) {
-		modID = new ModID();
+		if (!inUndoRedo) {
+			modID = new ModID();
+		}
 
 		if (!e.isUndoChange()) {
 			if (undoPosition < undoHistory.size() - 1) {
@@ -747,28 +761,35 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 		if (e instanceof ComponentChangeEvent) {
 			return;
 		}
-		modID = new ModID();
-		if (!inUndoRedo && (e.getSource() instanceof Simulation)) {
-			boolean simulationsEqual = simulations.equals(undoSimulationHistory.get(undoPosition));
-			if (simulationsEqual && rocket.getModID() == undoHistory.get(undoPosition).getModID()) {
-				// Keep the "clean state" simulation snapshot in sync for non-undoable simulation changes
-				// (e.g. simulated data/status updates).
-					int index = getSimulationIndex((Simulation) e.getSource());
+		if (!inUndoRedo) {
+			if (e.getSource() instanceof Simulation simulation) {
+				boolean simulationsEqual = simulations.equals(undoSimulationHistory.get(undoPosition));
+				if (simulationsEqual && rocket.getModID() == undoHistory.get(undoPosition).getModID()) {
+					nonUndoableModID = new ModID();
+					// Keep the "clean state" simulation snapshot in sync for non-undoable simulation changes
+					// (e.g. simulated data/status updates).
+					int index = getSimulationIndex(simulation);
 					if (index >= 0 && index < undoSimulationHistory.get(undoPosition).size()) {
 						undoSimulationHistory.get(undoPosition).set(index,
-								((Simulation) e.getSource()).cloneForUndo());
+								simulation.cloneForUndo());
 					} else {
 						undoSimulationHistory.set(undoPosition, copySimulationsForUndo());
 					}
-				} else if (!simulationsEqual) {
-				if (undoPosition < undoHistory.size() - 1) {
-					log.info("Simulation changed while in undo history, removing redo information for " + this +
-							" undoPosition=" + undoPosition + " undoHistory.size=" + undoHistory.size() +
-							" isClean=" + isCleanState());
+				} else if (simulationsEqual) {
+					nonUndoableModID = new ModID();
+				} else {
+					modID = new ModID();
+					if (undoPosition < undoHistory.size() - 1) {
+						log.info("Simulation changed while in undo history, removing redo information for " + this +
+								" undoPosition=" + undoPosition + " undoHistory.size=" + undoHistory.size() +
+								" isClean=" + isCleanState());
+					}
+					removeRedoInfo();
+					setLatestDescription();
+					fireUndoRedoChangeEvent();
 				}
-				removeRedoInfo();
-				setLatestDescription();
-				fireUndoRedoChangeEvent();
+			} else {
+				nonUndoableModID = new ModID();
 			}
 		}
 		fireDocumentChangeEvent(new DocumentChangeEvent(e.getSource()));
@@ -789,6 +810,7 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 			undoHistory.removeLast();
 			undoDescription.removeLast();
 			undoSimulationHistory.removeLast();
+			undoModIDHistory.removeLast();
 		}
 	}
 	
@@ -868,8 +890,10 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 			undoHistory.add(rocket.copyWithOriginalID());
 			undoDescription.add(null);
 			undoSimulationHistory.add(copySimulationsForUndo());
+			undoModIDHistory.add(modID);
 		}
 
+		modID = undoModIDHistory.get(undoPosition);
 		inUndoRedo = true;
 		try {
 			rocket.checkComponentStructure();
@@ -900,6 +924,7 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 		
 		undoPosition++;
 
+		modID = undoModIDHistory.get(undoPosition);
 		inUndoRedo = true;
 		try {
 			rocket.loadFrom(undoHistory.get(undoPosition).copyWithOriginalID());
