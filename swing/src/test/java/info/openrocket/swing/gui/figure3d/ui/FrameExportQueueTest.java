@@ -16,21 +16,24 @@ class FrameExportQueueTest {
 	@Test
 	void requestsKeepTheirTransparencyAndCompletionTogether() {
 		FrameExportQueue queue = new FrameExportQueue();
-		List<BufferedImage> completed = new ArrayList<>();
-		BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		List<BufferedImage> opaqueCompleted = new ArrayList<>();
+		List<BufferedImage> transparentCompleted = new ArrayList<>();
+		BufferedImage firstImage = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		BufferedImage secondImage = new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB);
 
-		assertTrue(queue.requestImageCapture(false, completed::add));
-		assertTrue(queue.requestFileExport(true));
+		assertTrue(queue.requestImageCapture(false, opaqueCompleted::add));
+		assertTrue(queue.requestImageCapture(true, transparentCompleted::add));
 
-		FrameExportQueue.Request capture = queue.poll();
-		assertFalse(capture.isTransparent());
-		assertTrue(capture.isImageCapture());
-		capture.complete(image);
+		FrameExportQueue.Request opaque = queue.poll();
+		assertFalse(opaque.isTransparent());
+		opaque.complete(firstImage);
 
-		FrameExportQueue.Request fileExport = queue.poll();
-		assertTrue(fileExport.isTransparent());
-		assertFalse(fileExport.isImageCapture());
-		assertEquals(List.of(image), completed);
+		FrameExportQueue.Request transparent = queue.poll();
+		assertTrue(transparent.isTransparent());
+		transparent.complete(secondImage);
+
+		assertEquals(List.of(firstImage), opaqueCompleted);
+		assertEquals(List.of(secondImage), transparentCompleted);
 	}
 
 	@Test
@@ -38,7 +41,6 @@ class FrameExportQueueTest {
 		FrameExportQueue queue = new FrameExportQueue();
 		List<BufferedImage> completed = new ArrayList<>();
 		assertTrue(queue.requestImageCapture(false, completed::add));
-		assertTrue(queue.requestFileExport(false));
 		assertTrue(queue.requestImageCapture(true, completed::add));
 
 		queue.closeAndFailPendingCaptures();
@@ -57,7 +59,7 @@ class FrameExportQueueTest {
 		queue.closeAndFailPendingCaptures();
 
 		assertFalse(queue.requestImageCapture(false, completed::add));
-		assertFalse(queue.requestFileExport(false));
+		assertFalse(queue.requestImageCapture(true, completed::add));
 		assertTrue(queue.isEmpty());
 		assertTrue(completed.isEmpty());
 	}

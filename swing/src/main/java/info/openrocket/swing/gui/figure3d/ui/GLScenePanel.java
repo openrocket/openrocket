@@ -41,7 +41,6 @@ import org.lwjgl.opengl.awt.GLData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.imageio.ImageIO;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -62,18 +61,12 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.io.File;
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -114,7 +107,6 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 	private static final int RESIZE_SETTLE_IDLE_MS = 120;
 	private static final byte[] STRAIGHT_SRGB_BY_PREMULTIPLIED_CHANNEL_AND_ALPHA =
 			createStraightSrgbLookup();
-	private static final AtomicLong EXPORT_SEQUENCE = new AtomicLong();
 	// Only Windows loses contexts often enough for robust-context reset detection to be
 	// worthwhile. The WGL extension is optional, so context creation retries without these
 	// attributes when the driver does not support them. The system property skips the first
@@ -123,7 +115,6 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 			SystemInfo.getPlatform() == SystemInfo.Platform.WINDOWS
 					&& !Boolean.getBoolean("openrocket.figure3d.disableRobustContext");
 	private static final int[] STARTUP_FRAME_RECOVERY_DELAYS_MS = {150, 400, 800, 1500, 3000, 5000};
-	private static final ExecutorService EXPORT_EXECUTOR;
 
 	private final AtomicInteger renderCallCount = new AtomicInteger(0);
 	private final AtomicInteger paintCallCount = new AtomicInteger(0);
@@ -213,13 +204,6 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 
 		// Ensure Swing popups render above the heavyweight AWTGLCanvas (notably on macOS).
 		JPopupMenu.setDefaultLightWeightPopupEnabled(false);
-
-		ThreadFactory exportThreadFactory = r -> {
-			Thread t = new Thread(r, "gl-export-writer");
-			t.setDaemon(true);
-			return t;
-		};
-		EXPORT_EXECUTOR = Executors.newSingleThreadExecutor(exportThreadFactory);
 	}
 
 	public GLScenePanel(Rocket rocket, HUDPanel hudPanel) {
@@ -734,11 +718,6 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 	 */
 	private void addViewKeyBindings() {
 		keyboardHandler.addSinglePressAction(KeyEvent.VK_F, scene3DOrchestrator::focusOnRocket);
-		keyboardHandler.addSinglePressAction(KeyEvent.VK_E, () -> {
-			// Shift exports with a transparent background.
-			frameExportQueue.requestFileExport(keyboardHandler.isKeyPressed(KeyEvent.VK_SHIFT));
-			requestRenderNow();
-		});
 	}
 
 	static GLData createGLData() {
@@ -1333,21 +1312,13 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 			int exportHeight = renderer.getRenderHeight();
 			ByteBuffer exportBuffer = captureResolvedFramebuffer(renderer, exportWidth, exportHeight);
 			if (exportBuffer == null) {
-				log.warn("Export skipped: no framebuffer data available");
+				log.warn("Image capture skipped: no framebuffer data available");
 				return;
 			}
 
-			if (request.isImageCapture()) {
-				capturedImage = bufferToImage(exportBuffer, exportWidth, exportHeight);
-				return;
-			}
-
-			String filePath = nextQuickExportPath();
-			EXPORT_EXECUTOR.submit(() -> writePng(exportBuffer, exportWidth, exportHeight, filePath));
+			capturedImage = bufferToImage(exportBuffer, exportWidth, exportHeight);
 		} finally {
-			if (request.isImageCapture()) {
-				request.complete(capturedImage);
-			}
+			request.complete(capturedImage);
 		}
 	}
 
@@ -1450,10 +1421,6 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 		return image;
 	}
 
-	static String nextQuickExportPath() {
-		return "export_" + System.currentTimeMillis() + "_" + EXPORT_SEQUENCE.incrementAndGet() + ".png";
-	}
-
 	private static int unpremultiplySrgbChannel(int channel, int alpha) {
 		return STRAIGHT_SRGB_BY_PREMULTIPLIED_CHANNEL_AND_ALPHA[(alpha << 8) | channel] & 0xFF;
 	}
@@ -1473,16 +1440,6 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 			lookup[(0xFF << 8) | channel] = (byte) channel;
 		}
 		return lookup;
-	}
-
-	private void writePng(ByteBuffer buffer, int width, int height, String filePath) {
-		try {
-			BufferedImage image = bufferToImage(buffer, width, height);
-			ImageIO.write(image, "png", new File(filePath));
-			log.info("Successfully exported view to {}", filePath);
-		} catch (IOException e) {
-			log.error("Failed to write PNG file: {}", e.getMessage());
-		}
 	}
 
 	public void handleKeyboardEvents() {
