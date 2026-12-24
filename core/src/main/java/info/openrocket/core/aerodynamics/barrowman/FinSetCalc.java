@@ -18,7 +18,6 @@ import info.openrocket.core.rocketcomponent.position.AxialMethod;
 import info.openrocket.core.util.BugException;
 import info.openrocket.core.util.Coordinate;
 import info.openrocket.core.util.CoordinateIF;
-import info.openrocket.core.util.LinearInterpolator;
 import info.openrocket.core.util.MathUtil;
 import info.openrocket.core.util.PolyInterpolator;
 import info.openrocket.core.util.Transformation;
@@ -42,6 +41,8 @@ public class FinSetCalc extends RocketComponentCalc {
 	protected double cosGamma = Double.NaN; // Cosine of midchord sweep angle
 	protected double cosGammaLead = Double.NaN; // Cosine of leading edge sweep angle
 	protected double rollSum = Double.NaN; // Roll damping sum term
+	private double tipLossRatio; // Supersonic tip-relief (c_tip * s / A_fin)^2
+	private double tipReliefBridgeEnd; // beta*A below which the tip-relief bridge is used
 	
 	protected int interferenceFinCount = -1; // No. of fins in interference
 	
@@ -204,9 +205,6 @@ public class FinSetCalc extends RocketComponentCalc {
 			cna = fallbackCna;
 		}
 		//		logger.debug("Component cna = {}", cna);
-		
-		// TODO: LOW: check for fin tip mach cone interference
-		// (Barrowman thesis pdf-page 40)
 		
 		// TODO: LOW: fin-fin mach cone effect, MIL-HDBK page 5-25
 		
@@ -428,39 +426,91 @@ public class FinSetCalc extends RocketComponentCalc {
 		}
 		cosGamma /= (DIVISIONS - 1);
 		cosGammaLead /= (DIVISIONS - 1);
+
+		double tipChord = chordTrail[DIVISIONS - 1] - chordLead[DIVISIONS - 1];
+		if (finArea > MathUtil.EPSILON) {
+			tipLossRatio = MathUtil.clamp(pow2(tipChord * span / finArea), 0, 1);
+		} else {
+			tipLossRatio = 1;
+		}
+		tipReliefBridgeEnd = 1;
+		if (cosGammaLead > MathUtil.EPSILON) {
+			double tanLead = MathUtil.safeSqrt(1 - pow2(cosGammaLead)) / cosGammaLead;
+			tipReliefBridgeEnd = Math.max(1, ar * tanLead);
+		}
 	}
 	
 	///////////////  CNa1 calculation  ////////////////
 	
 	private static final double CNA_SUBSONIC = 0.9;
 	private static final double CNA_SUPERSONIC = 1.5;
-	private static final double CNA_SUPERSONIC_B = pow(pow2(CNA_SUPERSONIC) - 1, 1.5);
 	private static final double GAMMA = 1.4;
-	private static final LinearInterpolator K1, K2, K3;
+	private static final double BUSEMANN_K3_M8 = GAMMA + 1.0;
+	private static final double BUSEMANN_K3_M6 = 2.0 * pow2(GAMMA) - 7.0 * GAMMA - 5.0;
+	private static final double BUSEMANN_K3_M4 = 10.0 * (GAMMA + 1.0);
 	private static final PolyInterpolator cnaInterpolator = new PolyInterpolator(
 			new double[] { CNA_SUBSONIC, CNA_SUPERSONIC },
 			new double[] { CNA_SUBSONIC, CNA_SUPERSONIC },
 			new double[] { CNA_SUBSONIC });
-	/* Pre-calculate the values for K1, K2 and K3 */
-	static {
-		// Up to Mach 5
-		int n = (int) ((5.0 - CNA_SUPERSONIC) * 10);
-		double[] x = new double[n];
-		double[] k1 = new double[n];
-		double[] k2 = new double[n];
-		double[] k3 = new double[n];
-		for (int i = 0; i < n; i++) {
-			double M = CNA_SUPERSONIC + i * 0.1;
-			double beta = MathUtil.safeSqrt(M * M - 1);
-			x[i] = M;
-			k1[i] = 2.0 / beta;
-			k2[i] = ((GAMMA + 1) * pow(M, 4) - 4 * pow2(beta)) / (4 * pow(beta, 4));
-			k3[i] = ((GAMMA + 1) * pow(M, 8) + (2 * pow2(GAMMA) - 7 * GAMMA - 5) * pow(M, 6) +
-					10 * (GAMMA + 1) * pow(M, 4) + 8) / (6 * pow(beta, 7));
+
+	/**
+	 * Third-order Busemann single-surface pressure coefficient {@code K3}.
+	 * The second-order term {@code K2 * alpha^2} is symmetric between the windward
+	 * ({@code +alpha}) and leeward ({@code -alpha}) surfaces and cancels identically
+	 * in the net normal-force pressure difference {@code Delta Cp = 2*K1*alpha + 2*K3*alpha^3}.
+	 */
+	private static double calculateBusemannK3(double mach, double beta) {
+		double m2 = mach * mach;
+		double m4 = m2 * m2;
+		double m6 = m4 * m2;
+		double m8 = m4 * m4;
+		double beta2 = m2 - 1.0;
+		double beta7 = beta2 * beta2 * beta2 * beta;
+		return (BUSEMANN_K3_M8 * m8 + BUSEMANN_K3_M6 * m6 + BUSEMANN_K3_M4 * m4 + 8.0) / (6.0 * beta7);
+	}
+
+	/** Mach derivative of K3 = P(M) / (6 beta^7). */
+	private static double calculateBusemannK3Derivative(double mach, double beta, double k3) {
+		double m2 = mach * mach;
+		double dp = mach * m2 * (8 * BUSEMANN_K3_M8 * m2 * m2 + 6 * BUSEMANN_K3_M6 * m2 + 4 * BUSEMANN_K3_M4);
+		return dp / (6 * pow(beta, 7)) - 7 * mach * k3 / pow2(beta);
+	}
+
+	/** Finite-span loading factor and its derivative with respect to x = beta * aspect ratio. */
+	private record TipRelief(double factor, double derivative) {
+	}
+
+	/**
+	 * For a supersonic leading edge and noninteracting tip cones, the tip loses
+	 * an effective area of c_tip^2 / (4 beta) (Evvard, NACA Report 951).
+	 * Below that regime interpolate from the slender-wing limit F(x) ~ pi x / 8.
+	 */
+	private TipRelief calculateTipRelief(double x) {
+		double x0 = tipReliefBridgeEnd;
+		if (x >= x0) {
+			double loss = 0.5 * tipLossRatio / x;
+			return new TipRelief(1 - loss, loss / x);
 		}
-		K1 = new LinearInterpolator(x, k1);
-		K2 = new LinearInterpolator(x, k2);
-		K3 = new LinearInterpolator(x, k3);
+
+		// Endpoint slopes with respect to t = x / x0. The extra leading-edge
+		// term vanishes for x0 = 1 and approximates the sonic delta-wing slope.
+		double t = x / x0;
+		double u = 1 - t;
+		double loss = 0.5 * tipLossRatio / x0;
+		double f = 1 - loss;
+		double startSlope = Math.PI * x0 / 8;
+		double endSlope = loss + (1 - 1 / x0) * f / 2;
+
+		// Rational cubic Bezier with weights (1, w/3, w/3, 1). Increase w only
+		// when needed to keep the control values 0, startSlope/w, f-endSlope/w, f
+		// ordered. This prevents overshoot without changing either endpoint slope.
+		double w = Math.max(3, (startSlope + endSlope) / f);
+		double middle = w * f - endSlope;
+		double denominator = 1 + (w - 3) * t * u;
+		double factor = t * (startSlope * u * u + middle * t * u + f * t * t) / denominator;
+		double dNumerator = startSlope * u * (u - 2 * t) + middle * t * (2 * u - t) + 3 * f * t * t;
+		double dDenominator = (w - 3) * (u - t);
+		return new TipRelief(factor, (dNumerator - factor * dDenominator) / (denominator * x0));
 	}
 
 	/**
@@ -597,25 +647,28 @@ public class FinSetCalc extends RocketComponentCalc {
 					pow2(pow2(span) / (finArea * cosGamma)))) / ref;
 		}
 		
-		// Supersonic case
+		// The transonic interpolator needs the supersonic value and Mach derivative at 1.5.
+		double m = Math.max(mach, CNA_SUPERSONIC);
+		double beta = MathUtil.safeSqrt(m * m - 1);
+		double k1 = 2.0 / beta;
+		double k3 = calculateBusemannK3(m, beta);
+		TipRelief relief = calculateTipRelief(beta * ar);
+		double pressureSlope = 2 * (k1 + k3 * pow2(alpha));
+		double superV = finArea / ref * pressureSlope * relief.factor();
 		if (mach >= CNA_SUPERSONIC) {
-			return finArea * (K1.getValue(mach) + K2.getValue(mach) * alpha +
-					K3.getValue(mach) * pow2(alpha)) / ref;
+			return superV;
 		}
-		
-		// Transonic case, interpolate
-		double subV, superV;
-		double subD, superD;
-		
+
 		double sq = MathUtil.safeSqrt(1 + (1 - pow2(CNA_SUBSONIC)) * pow2(span * span / (finArea * cosGamma)));
-		subV = 2 * Math.PI * pow2(span) / ref / (1 + sq);
-		subD = 2 * CNA_SUBSONIC * Math.PI * pow(span, 6) / (pow2(finArea * cosGamma) * ref *
+		double subV = 2 * Math.PI * pow2(span) / ref / (1 + sq);
+		double subD = 2 * CNA_SUBSONIC * Math.PI * pow(span, 6) / (pow2(finArea * cosGamma) * ref *
 				sq * pow2(1 + sq));
-		
-		superV = finArea * (K1.getValue(CNA_SUPERSONIC) + K2.getValue(CNA_SUPERSONIC) * alpha +
-				K3.getValue(CNA_SUPERSONIC) * pow2(alpha)) / ref;
-		superD = -finArea / ref * 2 * CNA_SUPERSONIC / CNA_SUPERSONIC_B;
-		
+
+		double dk1 = -k1 * m / pow2(beta);
+		double dk3 = calculateBusemannK3Derivative(m, beta, k3);
+		double pressureDerivative = 2 * (dk1 + dk3 * pow2(alpha));
+		double superD = finArea / ref * (pressureDerivative * relief.factor()
+				+ pressureSlope * relief.derivative() * ar * m / beta);
 		return cnaInterpolator.interpolate(mach, subV, superV, subD, superD, 0);
 	}
 	
@@ -653,9 +706,10 @@ public class FinSetCalc extends RocketComponentCalc {
 							vel * conditions.getBeta());
 		}
 		if (mach >= CNA_SUPERSONIC) {
-			double k1 = K1.getValue(mach);
-			double k2 = K2.getValue(mach);
-			double k3 = K3.getValue(mach);
+			double beta = MathUtil.safeSqrt(mach * mach - 1.0);
+			double k1 = 2.0 / beta;
+			double k3 = calculateBusemannK3(mach, beta);
+			double tipRelief = calculateTipRelief(beta * ar).factor();
 			
 			double sum = 0;
 			
@@ -663,11 +717,11 @@ public class FinSetCalc extends RocketComponentCalc {
 				double y = i * span / (DIVISIONS - 1);
 				double angle = rollRate * (bodyRadius + y) / vel;
 				
-				sum += (k1 * angle + k2 * angle * angle + k3 * angle * angle * angle)
+				sum += (2.0 * k1 * angle + 2.0 * k3 * angle * angle * angle)
 						* chordLength[i] * (bodyRadius + y);
 			}
 			
-			return sum * span / (DIVISIONS - 1) /
+			return sum * tipRelief * span / (DIVISIONS - 1) /
 					(conditions.getRefArea() * conditions.getRefLength());
 		}
 		
