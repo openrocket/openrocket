@@ -62,7 +62,7 @@ public abstract class MassObject extends InternalComponent {
 	public double getLength() {
 		if (autoRadius) {
 			// Refresh the radius first: the length follows from the volume and the current automatic radius,
-			// so it must not depend on whether getRadius() was called before
+			// so it must not depend on whether getRadius() was called before.
 			radius = getAutoRadius();
 			length = getAutoLength();
 		}
