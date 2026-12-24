@@ -594,13 +594,8 @@ public abstract class Plot<T extends DataType, B extends DataBranch<T>, C extend
 
 		@Override
 		public void setRange(Range range) {
-			double lowerValue = range.getLowerBound();
-			double upperValue = range.getUpperBound();
-			if (lowerValue < min || upperValue > max) {
-				// Don't blow past the min & max of the range this is important to keep
-				// panning constrained within the current bounds.
-				return;
-			}
+			double lowerValue = Math.max(range.getLowerBound(), min);
+			double upperValue = Math.min(range.getUpperBound(), max);
 			super.setRange(new Range(lowerValue, upperValue));
 		}
 	}
