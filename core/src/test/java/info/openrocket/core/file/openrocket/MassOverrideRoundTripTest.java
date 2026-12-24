@@ -26,6 +26,11 @@ import info.openrocket.core.util.BaseTestCase;
  */
 public class MassOverrideRoundTripTest extends BaseTestCase {
 
+	private static final double TUBE_LENGTH = 0.3;
+	private static final double TUBE_RADIUS = 0.02;
+	private static final double TUBE_THICKNESS = 0.001;
+	private static final double COMPONENT_LENGTH = 0.05;
+	private static final double COMPONENT_RADIUS = 0.01;
 	private static final double COMPONENT_MASS = 0.100;
 	private static final double OVERRIDE_MASS = 0.500;
 	private static final double DELTA = 1e-9;
@@ -37,7 +42,7 @@ public class MassOverrideRoundTripTest extends BaseTestCase {
 	@Test
 	public void testMassComponentOverrideKeepsComponentMass() throws Exception {
 		Rocket rocket = createRocket();
-		MassComponent mass = new MassComponent(0.05, 0.01, COMPONENT_MASS);
+		MassComponent mass = new MassComponent(COMPONENT_LENGTH, COMPONENT_RADIUS, COMPONENT_MASS);
 		mass.setOverrideMass(OVERRIDE_MASS);
 		mass.setMassOverridden(true);
 		bodyTube(rocket).addChild(mass);
@@ -56,7 +61,7 @@ public class MassOverrideRoundTripTest extends BaseTestCase {
 		Rocket rocket = new Rocket();
 		AxialStage stage = new AxialStage();
 		rocket.addChild(stage);
-		stage.addChild(new BodyTube(0.3, 0.02, 0.001));
+		stage.addChild(new BodyTube(TUBE_LENGTH, TUBE_RADIUS, TUBE_THICKNESS));
 		return rocket;
 	}
 
