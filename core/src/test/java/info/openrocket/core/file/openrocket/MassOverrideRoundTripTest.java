@@ -26,6 +26,10 @@ import info.openrocket.core.util.BaseTestCase;
  */
 public class MassOverrideRoundTripTest extends BaseTestCase {
 
+	private static final double COMPONENT_MASS = 0.100;
+	private static final double OVERRIDE_MASS = 0.500;
+	private static final double DELTA = 1e-9;
+
 	/**
 	 * Regression test for #3398: saving a mass component whose mass is overridden must not replace the
 	 * component's own mass with the override mass.
@@ -33,19 +37,19 @@ public class MassOverrideRoundTripTest extends BaseTestCase {
 	@Test
 	public void testMassComponentOverrideKeepsComponentMass() throws Exception {
 		Rocket rocket = createRocket();
-		MassComponent mass = new MassComponent(0.05, 0.01, 0.100);
-		mass.setOverrideMass(0.500);
+		MassComponent mass = new MassComponent(0.05, 0.01, COMPONENT_MASS);
+		mass.setOverrideMass(OVERRIDE_MASS);
 		mass.setMassOverridden(true);
 		bodyTube(rocket).addChild(mass);
 
 		MassComponent loaded = assertInstanceOf(MassComponent.class, bodyTube(roundTrip(rocket)).getChild(0));
 
 		assertTrue(loaded.isMassOverridden());
-		assertEquals(0.500, loaded.getOverrideMass(), 1e-9);
-		assertEquals(0.100, loaded.getComponentMass(), 1e-9);
+		assertEquals(OVERRIDE_MASS, loaded.getOverrideMass(), DELTA);
+		assertEquals(COMPONENT_MASS, loaded.getComponentMass(), DELTA);
 
 		loaded.setMassOverridden(false);
-		assertEquals(0.100, loaded.getMass(), 1e-9);
+		assertEquals(COMPONENT_MASS, loaded.getMass(), DELTA);
 	}
 
 	private static Rocket createRocket() {
