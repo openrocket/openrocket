@@ -408,7 +408,7 @@ public class SimulationChart extends ChartPanel {
 			if (SimulationChart.this.isDomainZoomable()) {
 				zoomable.zoomDomainAxes(zf, pinfo, p, true);
 			}
-			boolean domainOnly = (e.getModifiers() & InputEvent.CTRL_DOWN_MASK) != 0;
+			boolean domainOnly = (e.getModifiersEx() & InputEvent.CTRL_DOWN_MASK) != 0;
 			if (SimulationChart.this.isRangeZoomable() && !domainOnly) {
 				zoomable.zoomRangeAxes(zf, pinfo, p, true);
 			}
