@@ -195,21 +195,21 @@ Crowdin translators:
         <br /><sub><b><code title="Czech">cs</code></b></sub>
       </td>
       <td align="center" valign="top">
-        <a href="https://crowdin.com/profile/guneyozsan"><img alt="logo" style="width: 64px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17797515/medium/f4204daa851d133bd1e5f7aae165b85c_default.png" />
-          <br />
-          <sub><b>guneyozsan</b></sub></a>
-        <br />
-        <sub><b>908 words</b></sub>
-        <br /><sub><b><code title="Turkish">tr</code></b></sub>
-      </td>
-      <td align="center" valign="top">
         <a href="https://crowdin.com/profile/bektasYagiz"><img alt="logo" style="width: 64px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/18005247/medium/f7c4cc9c267876be3168013e2fb33311.png" />
           <br />
           <sub><b>Yağız Bektaş</b></sub>
           <br />
           <sub><b>(bektasYagiz)</b></sub></a>
         <br />
-        <sub><b>660 words</b></sub>
+        <sub><b>981 words</b></sub>
+        <br /><sub><b><code title="Turkish">tr</code></b></sub>
+      </td>
+      <td align="center" valign="top">
+        <a href="https://crowdin.com/profile/guneyozsan"><img alt="logo" style="width: 64px" src="https://crowdin-static.cf-downloads.crowdin.com/avatar/17797515/medium/f4204daa851d133bd1e5f7aae165b85c_default.png" />
+          <br />
+          <sub><b>guneyozsan</b></sub></a>
+        <br />
+        <sub><b>908 words</b></sub>
         <br /><sub><b><code title="Turkish">tr</code></b></sub>
       </td>
       <td align="center" valign="top">

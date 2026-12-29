@@ -621,23 +621,24 @@ public class FinSetCalc extends RocketComponentCalc {
 	
 	private double calculateDampingMoment(FlightConditions conditions) {
 		double rollRate = conditions.getRollRate();
-		
-		if (Math.abs(rollRate) < 0.1)
+		double vel = conditions.getVelocity();
+
+		if (Math.abs(rollRate) < 0.1 || vel < MathUtil.EPSILON)
 			return 0;
-		
+
 		double mach = conditions.getMach();
 		double absRate = Math.abs(rollRate);
-		
+
 		/*
 		 * At low speeds and relatively large roll rates (i.e. near apogee) the
 		 * fin tips rotate well above stall angle.  In this case sum the chords
 		 * separately.
 		 */
-		if (absRate * (bodyRadius + span) / conditions.getVelocity() > 15 * Math.PI / 180) {
+		if (absRate * (bodyRadius + span) / vel > 15 * Math.PI / 180) {
 			double sum = 0;
 			for (int i = 0; i < DIVISIONS; i++) {
 				double dist = bodyRadius + span * i / DIVISIONS;
-				double aoa = Math.min(absRate * dist / conditions.getVelocity(), 15 * Math.PI / 180);
+				double aoa = Math.min(absRate * dist / vel, 15 * Math.PI / 180);
 				sum += chordLength[i] * dist * aoa;
 			}
 			sum = sum * (span / DIVISIONS) * 2 * Math.PI / conditions.getBeta() /
@@ -645,14 +646,13 @@ public class FinSetCalc extends RocketComponentCalc {
 
 			return MathUtil.sign(rollRate) * sum;
 		}
-		
+
 		if (mach <= CNA_SUBSONIC) {
 			return 2 * Math.PI * rollRate * rollSum /
 					(conditions.getRefArea() * conditions.getRefLength() *
-							conditions.getVelocity() * conditions.getBeta());
+							vel * conditions.getBeta());
 		}
 		if (mach >= CNA_SUPERSONIC) {
-			double vel = conditions.getVelocity();
 			double k1 = K1.getValue(mach);
 			double k2 = K2.getValue(mach);
 			double k3 = K3.getValue(mach);

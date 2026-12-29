@@ -172,8 +172,13 @@ public class TubeFinSetCalc extends TubeCalc {
 					MathUtil.clamp(1 - (conditions.getAOA() - STALL_ANGLE) / (STALL_ANGLE / 2), 0, 1));
 		}
 
-		forces.setCrollDamp((bodyRadius + outerRadius) * conditions.getRollRate() / conditions.getVelocity() * cna
-				/ conditions.getRefLength());
+		final double velocity = conditions.getVelocity();
+		if (velocity < MathUtil.EPSILON) {
+			forces.setCrollDamp(0);
+		} else {
+			forces.setCrollDamp((bodyRadius + outerRadius) * conditions.getRollRate() / velocity * cna
+					/ conditions.getRefLength());
+		}
 
 		forces.setCroll(forces.getCrollForce() - forces.getCrollDamp());
 

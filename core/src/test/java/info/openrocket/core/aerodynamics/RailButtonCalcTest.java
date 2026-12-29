@@ -1,6 +1,7 @@
 package info.openrocket.core.aerodynamics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import info.openrocket.core.logging.WarningSet;
 import org.junit.jupiter.api.BeforeAll;
@@ -100,5 +101,83 @@ public class RailButtonCalcTest {
 				barrowmanObj.calculateStagnationCD(conditions.getMach()), 0, warnings);
 
 		assertEquals(calccd, testcd, EPSILON, "Calculated rail button CD incorrect");
+	}
+
+	@Test
+	public void testRailButtonAtOrForwardOfNoseTipIsFinite() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		FlightConfiguration config = rocket.getSelectedConfiguration();
+		BodyTube tube = (BodyTube) rocket.getChild(0).getChild(1);
+
+		RailButton button = new RailButton();
+		tube.addChild(button);
+		button.setOuterDiameter(0.011);
+		button.setInnerDiameter(0.006);
+		button.setBaseHeight(0.002);
+		button.setFlangeHeight(0.002);
+		button.setTotalHeight(0.008);
+		button.setAxialMethod(AxialMethod.ABSOLUTE);
+
+		FlightConditions conditions = new FlightConditions(config);
+		conditions.setMach(0.5);
+		BarrowmanCalculator barrowmanObj = new BarrowmanCalculator();
+		double stagCD = barrowmanObj.calculateStagnationCD(conditions.getMach());
+
+		for (double x : new double[] { 0.0, -0.05 }) {
+			button.setAxialOffset(x);
+			RailButtonCalc calc = new RailButtonCalc(button);
+			double cd = calc.calculatePressureCD(conditions, stagCD, 0, new WarningSet());
+			assertTrue(Double.isFinite(cd) && cd > 0.0,
+					"Rail button CD should be finite and positive at x=" + x);
+		}
+	}
+
+	@Test
+	public void testRailButtonZeroMachZeroHeightAndZeroDensityAreFinite() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		FlightConfiguration config = rocket.getSelectedConfiguration();
+		BodyTube tube = (BodyTube) rocket.getChild(0).getChild(1);
+
+		RailButton button = new RailButton();
+		tube.addChild(button);
+		button.setOuterDiameter(0.011);
+		button.setInnerDiameter(0.006);
+		button.setBaseHeight(0.002);
+		button.setFlangeHeight(0.002);
+		button.setTotalHeight(0.008);
+		button.setAxialMethod(AxialMethod.ABSOLUTE);
+		button.setAxialOffset(0.2);
+
+		BarrowmanCalculator barrowmanObj = new BarrowmanCalculator();
+		RailButtonCalc calc = new RailButtonCalc(button);
+
+		// Zero Mach
+		FlightConditions zeroMach = new FlightConditions(config);
+		zeroMach.setMach(0.0);
+		double zeroMachCD = calc.calculatePressureCD(zeroMach,
+				barrowmanObj.calculateStagnationCD(0.0), 0, new WarningSet());
+		assertTrue(Double.isFinite(zeroMachCD) && zeroMachCD >= 0.0,
+				"Rail button CD at Mach 0 should be finite");
+
+		// Zero density atmosphere (density underflows to 0 at extreme low pressure)
+		FlightConditions zeroDensity = new FlightConditions(config);
+		zeroDensity.getAtmosphericConditions().setPressure(Double.MIN_VALUE);
+		assertEquals(0.0, zeroDensity.getAtmosphericConditions().getDensity(),
+				"Extreme low pressure should underflow density to zero");
+		zeroDensity.setMach(0.5);
+		double zeroDensityCD = calc.calculatePressureCD(zeroDensity,
+				barrowmanObj.calculateStagnationCD(0.5), 0, new WarningSet());
+		assertTrue(Double.isFinite(zeroDensityCD) && zeroDensityCD >= 0.0,
+				"Rail button CD at zero density should be finite");
+
+		// Zero height button
+		button.setBaseHeight(0.0);
+		button.setFlangeHeight(0.0);
+		button.setTotalHeight(0.0);
+		FlightConditions subsonic = new FlightConditions(config);
+		subsonic.setMach(0.5);
+		double zeroHeightCD = new RailButtonCalc(button).calculatePressureCD(subsonic,
+				barrowmanObj.calculateStagnationCD(0.5), 0, new WarningSet());
+		assertEquals(0.0, zeroHeightCD, EPSILON, "Zero-height rail button should have zero CD");
 	}
 }

@@ -48,26 +48,21 @@ public abstract class TubeCalc extends RocketComponentCalc {
 		// an inner radius of 0 to emulate rail guides (or just weird rockets, of
 		// course)
 		double tubeCD = 0.0;
-		double deltap;
 		if (innerArea > MathUtil.EPSILON) {
-			// Current atmospheric conditions
-			final double p = conditions.getAtmosphericConditions().getPressure();
-			final double t = conditions.getAtmosphericConditions().getTemperature();
-			final double rho = conditions.getAtmosphericConditions().getDensity();
-
 			// Reynolds number (note Reynolds number for the interior of a pipe is based on
-			// diameter,
-			// not length (t))
+			// diameter, not length)
 			final double Re = v * diameter / conditions.getAtmosphericConditions().getKinematicViscosity();
+			if (Re > 0) {
+				// friction coefficient using Swamee-Jain equation; clamp argument below 1 so
+				// log10 cannot vanish at very low Reynolds numbers or extreme roughness
+				final double swameeArg = Math.min(epsilon / (3.7 * diameter) + 5.74 / Math.pow(Re, 0.9), 0.5);
+				final double f = 0.25 / MathUtil.pow2(Math.log10(swameeArg));
 
-			// friction coefficient using Swamee-Jain equation
-			double f = 0.25 / MathUtil.pow2(Math.log10((epsilon / (3.7 * diameter) + 5.74 / Math.pow(Re, 0.9))));
-
-			// pressure drop using Darcy-Weissbach equation
-			deltap = f * (length * rho * MathUtil.pow2(v)) / (2 * diameter);
-
-			// drag coefficient of tube interior from pressure drop
-			tubeCD = 2 * (deltap * innerArea) / (rho * MathUtil.pow2(v) * innerArea);
+				// drag coefficient of tube interior from Darcy-Weisbach pressure drop:
+				// deltap = f * (length * rho * v^2) / (2 * diameter),
+				// tubeCD = 2 * deltap / (rho * v^2) = f * length / diameter
+				tubeCD = f * length / diameter;
+			}
 		}
 
 		// convert to CD and return
