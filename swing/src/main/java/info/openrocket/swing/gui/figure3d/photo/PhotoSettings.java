@@ -52,37 +52,41 @@ public class PhotoSettings extends AbstractChangeSource {
 	/** Restores the built-in Photo Studio values while keeping UI listeners attached. */
 	public void resetToDefaults() {
 		PhotoSettings defaults = new PhotoSettings();
-		this.roll = defaults.roll;
-		this.yaw = defaults.yaw;
-		this.pitch = defaults.pitch;
-		this.advance = defaults.advance;
-		this.viewAlt = defaults.viewAlt;
-		this.viewAz = defaults.viewAz;
-		this.viewDistance = defaults.viewDistance;
-		this.fov = defaults.fov;
-		this.lightAlt = defaults.lightAlt;
-		this.lightAz = defaults.lightAz;
-		this.lightStrength = defaults.lightStrength;
-		this.sunlight = defaults.sunlight;
-		this.ambiance = defaults.ambiance;
-		this.backgroundType = defaults.backgroundType;
-		this.skyColor = defaults.skyColor;
-		this.skyColorOpacity = defaults.skyColorOpacity;
-		this.gradientTopColor = defaults.gradientTopColor;
-		this.gradientBottomColor = defaults.gradientBottomColor;
-		this.motionBlurred = defaults.motionBlurred;
-		this.motionBlurAmount = defaults.motionBlurAmount;
-		this.flame = defaults.flame;
-		this.flameColor = defaults.flameColor;
-		this.smoke = defaults.smoke;
-		this.smokeColor = defaults.smokeColor;
-		this.sparks = defaults.sparks;
-		this.exhaustScale = defaults.exhaustScale;
-		this.flameAspectRatio = defaults.flameAspectRatio;
-		this.sparkConcentration = defaults.sparkConcentration;
-		this.sparkWeight = defaults.sparkWeight;
-		this.sky = defaults.sky;
+		copySettingsFrom(defaults);
 		fireChangeEvent();
+	}
+
+	private void copySettingsFrom(PhotoSettings source) {
+		this.roll = source.roll;
+		this.yaw = source.yaw;
+		this.pitch = source.pitch;
+		this.advance = source.advance;
+		this.viewAlt = source.viewAlt;
+		this.viewAz = source.viewAz;
+		this.viewDistance = source.viewDistance;
+		this.fov = source.fov;
+		this.lightAlt = source.lightAlt;
+		this.lightAz = source.lightAz;
+		this.lightStrength = source.lightStrength;
+		this.sunlight = source.sunlight;
+		this.ambiance = source.ambiance;
+		this.backgroundType = source.backgroundType;
+		this.skyColor = source.skyColor;
+		this.skyColorOpacity = source.skyColorOpacity;
+		this.gradientTopColor = source.gradientTopColor;
+		this.gradientBottomColor = source.gradientBottomColor;
+		this.motionBlurred = source.motionBlurred;
+		this.motionBlurAmount = source.motionBlurAmount;
+		this.flame = source.flame;
+		this.flameColor = source.flameColor;
+		this.smoke = source.smoke;
+		this.smokeColor = source.smokeColor;
+		this.sparks = source.sparks;
+		this.exhaustScale = source.exhaustScale;
+		this.flameAspectRatio = source.flameAspectRatio;
+		this.sparkConcentration = source.sparkConcentration;
+		this.sparkWeight = source.sparkWeight;
+		this.sky = source.sky;
 	}
 
 	public double getRoll() {
