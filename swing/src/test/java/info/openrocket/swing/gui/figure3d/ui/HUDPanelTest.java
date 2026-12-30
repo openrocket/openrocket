@@ -1,16 +1,21 @@
 package info.openrocket.swing.gui.figure3d.ui;
 
+import info.openrocket.core.aerodynamics.BarrowmanCalculator;
+import info.openrocket.core.aerodynamics.FlightConditions;
 import info.openrocket.core.document.OpenRocketDocument;
 import info.openrocket.core.document.OpenRocketDocumentFactory;
 import info.openrocket.core.document.events.DocumentChangeEvent;
+import info.openrocket.core.logging.WarningSet;
 import info.openrocket.core.rocketcomponent.BodyTube;
 import info.openrocket.core.rocketcomponent.Rocket;
 import info.openrocket.core.rocketcomponent.RocketComponent;
 import info.openrocket.core.util.TestRockets;
 import info.openrocket.swing.gui.figure3d.scene.orchestration.Scene3DOrchestrator;
 import info.openrocket.swing.gui.figureelements.RocketInfo;
+import info.openrocket.swing.gui.figureelements.RocketInfoContextHelper.AnalysisConditions;
 import info.openrocket.swing.util.BaseTestCase;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import javax.swing.SwingUtilities;
 import java.util.ArrayList;
@@ -22,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -84,6 +90,33 @@ class HUDPanelTest extends BaseTestCase {
 
 		assertTrue(documentChanges.get() > 0);
 		assertEquals(documentChanges.get(), refreshes.get());
+	}
+
+	@Test
+	void redisplayedHudKeepsTheSelectedAnalysisConditionsAfterRename() throws Exception {
+		OpenRocketDocument document = OpenRocketDocumentFactory.createDocumentFromRocket(TestRockets.makeEstesAlphaIII());
+		RocketInfo info = mock(RocketInfo.class);
+		HUDPanel panel = new HUDPanel(document, info);
+		AnalysisConditions custom = new AnalysisConditions(0.65, 0.09, 1.5, 0.25);
+		FlightConditions expectedConditions = custom.forConfiguration(document.getSelectedConfiguration());
+		double expectedCp = new BarrowmanCalculator()
+				.getCP(document.getSelectedConfiguration(), expectedConditions, new WarningSet())
+				.getX();
+		SwingUtilities.invokeAndWait(() -> {
+			panel.setSceneViewController(mock(Scene3DOrchestrator.class));
+			panel.setActive(false);
+			panel.setAnalysisConditions(custom);
+			assertTrue(panel.needsRepaint());
+			clearInvocations(info);
+			document.getRocket().setName("Renamed");
+			panel.setActive(true);
+		});
+		verify(info).setMach(0.65);
+		verify(info).setAOA(0.09);
+		verify(info).setTheta(0.25);
+		ArgumentCaptor<Double> cpCaptor = ArgumentCaptor.forClass(Double.class);
+		verify(info).setCP(cpCaptor.capture());
+		assertEquals(expectedCp, cpCaptor.getValue(), 1.0e-9);
 	}
 
 	@Test

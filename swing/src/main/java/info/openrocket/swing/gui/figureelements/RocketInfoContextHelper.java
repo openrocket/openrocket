@@ -11,6 +11,7 @@ import info.openrocket.core.rocketcomponent.FlightConfiguration;
 import info.openrocket.core.rocketcomponent.RocketComponent;
 import info.openrocket.core.rocketcomponent.SymmetricComponent;
 import info.openrocket.core.simulation.FlightData;
+import info.openrocket.core.startup.Application;
 import info.openrocket.core.util.CoordinateIF;
 import info.openrocket.core.util.MathUtil;
 
@@ -28,6 +29,30 @@ public final class RocketInfoContextHelper {
 	 * use {@code length} to guard figure-level updates.
 	 */
 	public record RocketPhysics(CoordinateIF cp, CoordinateIF cg, double length) {}
+
+	/** The analysis inputs shared by the design view and the 3D overlay. NaN denotes an unset control. */
+	public record AnalysisConditions(double mach, double aoa, double roll, double theta) {
+		private double effectiveMach() {
+			return Double.isNaN(mach) ? Application.getPreferences().getDefaultMach() : mach;
+		}
+
+		public FlightConditions forConfiguration(FlightConfiguration configuration) {
+			FlightConditions conditions = new FlightConditions(configuration);
+			conditions.setMach(effectiveMach());
+			conditions.setAOA(Double.isNaN(aoa) ? 0 : aoa);
+			conditions.setRollRate(Double.isNaN(roll) ? 0 : roll);
+			if (!Double.isNaN(theta)) {
+				conditions.setTheta(theta);
+			}
+			return conditions;
+		}
+
+		public void applyLabels(RocketInfo info) {
+			info.setMach(effectiveMach());
+			info.setAOA(aoa);
+			info.setTheta(theta);
+		}
+	}
 
 	/**
 	 * Computes the physical properties of {@code configuration} (length, diameter,
