@@ -3,13 +3,13 @@ package info.openrocket.core.rocketcomponent;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
-import java.util.EventObject;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +31,7 @@ import info.openrocket.core.util.ORColor;
 import info.openrocket.core.util.Transformation;
 
 import info.openrocket.core.appearance.Appearance;
-import info.openrocket.core.appearance.Decal;
+import info.openrocket.core.appearance.DecalImage;
 import info.openrocket.core.motor.Motor;
 import info.openrocket.core.motor.MotorConfiguration;
 import info.openrocket.core.preset.ComponentPreset;
@@ -148,6 +148,7 @@ public abstract class RocketComponent implements ChangeSource, Cloneable, Iterab
 
 	// The realistic appearance of this component
 	private Appearance appearance = null;
+	private StateChangeListener decalListener;
 
 	// If true, component change events will not be fired
 	private boolean bypassComponentChangeEvent = false;
@@ -484,6 +485,8 @@ public abstract class RocketComponent implements ChangeSource, Cloneable, Iterab
 	public RocketComponent clone() throws CloneNotSupportedException {
 		RocketComponent clone = (RocketComponent) super.clone();
 		clone.clearCoordinateCaches();
+		// Undo and simulation snapshots must not subscribe to the live images.
+		clone.decalListener = null;
 		// Make sure the InsideColorComponentHandler is cloned
 		if (clone instanceof InsideColorComponent && this instanceof InsideColorComponent) {
 			InsideColorComponentHandler icch = new InsideColorComponentHandler(clone);
@@ -519,22 +522,46 @@ public abstract class RocketComponent implements ChangeSource, Cloneable, Iterab
 	 * @param appearance
 	 */
 	public void setAppearance(Appearance appearance) {
+		detachDecalListeners();
 		this.appearance = appearance;
-		if (this.appearance != null) {
-			Decal d = this.appearance.getTexture();
-			if (d != null) {
-				d.getImage().addChangeListener(new StateChangeListener() {
-					
-					@Override
-					public void stateChanged(EventObject e) {
-						fireComponentChangeEvent(ComponentChangeEvent.TEXTURE_CHANGE);
-					}
-					
-				});
+		attachDecalListeners();
+		fireComponentChangeEvent(ComponentChangeEvent.NONFUNCTIONAL_CHANGE);
+	}
+
+	private static DecalImage imageOf(Appearance surface) {
+		return surface == null || surface.getTexture() == null ? null : surface.getTexture().getImage();
+	}
+
+	private void forEachDecalImage(Consumer<DecalImage> action) {
+		DecalImage outside = imageOf(appearance);
+		if (outside != null) {
+			action.accept(outside);
+		}
+		if (this instanceof InsideColorComponent inside) {
+			DecalImage image = imageOf(inside.getInsideColorComponentHandler().getInsideAppearance());
+			if (image != null && image != outside) {
+				action.accept(image);
 			}
 		}
+	}
 
-		fireComponentChangeEvent(ComponentChangeEvent.NONFUNCTIONAL_CHANGE);
+	final void attachDecalListeners() {
+		if (decalListener != null || !(getRoot() instanceof Rocket)) {
+			return;
+		}
+		forEachDecalImage(image -> {
+			if (decalListener == null) {
+				decalListener = event -> fireComponentChangeEvent(ComponentChangeEvent.TEXTURE_CHANGE);
+			}
+			image.addChangeListener(decalListener);
+		});
+	}
+
+	final void detachDecalListeners() {
+		if (decalListener != null) {
+			forEachDecalImage(image -> image.removeChangeListener(decalListener));
+			decalListener = null;
+		}
 	}
 	
 	/**
@@ -1949,6 +1976,7 @@ public abstract class RocketComponent implements ChangeSource, Cloneable, Iterab
 
 		children.add(index, component);
 		component.parent = this;
+		component.attachDecalListeners();
 		if (this.massOverridden && this.overrideSubcomponentsMass) {
 			component.massOverriddenBy = this;
 		} else {
@@ -1966,6 +1994,7 @@ public abstract class RocketComponent implements ChangeSource, Cloneable, Iterab
 		}
 		for (Iterator<RocketComponent> it = component.iterator(false); it.hasNext(); ) {
 			RocketComponent child = it.next();
+			child.attachDecalListeners();
 			// You only want to change the overriddenBy if the overriddenBy of component changed (i.e. is not null),
 			// otherwise you could lose overriddenBy information of the sub-children that have one of this component's
 			// children as its overrideBy component.
@@ -2049,6 +2078,7 @@ public abstract class RocketComponent implements ChangeSource, Cloneable, Iterab
 		if (children.remove(component)) {
 			component.parent = null;
 			for (RocketComponent c : component) {
+				c.detachDecalListeners();
 				// You only want to set the override components to null if the child's override component is either
 				// this component, or a (super-)parent of this component. Otherwise, you could lose the overrideBy
 				// information of sub-children that have one of this component's children as its overrideBy component.
@@ -2975,7 +3005,9 @@ public abstract class RocketComponent implements ChangeSource, Cloneable, Iterab
 		// Add current structure to be invalidated
 		Iterator<RocketComponent> iterator = this.iterator(false);
 		while (iterator.hasNext()) {
-			toInvalidate.add(iterator.next());
+			RocketComponent old = iterator.next();
+			old.detachDecalListeners();
+			toInvalidate.add(old);
 		}
 		
 		// Remove previous components
@@ -2989,6 +3021,7 @@ public abstract class RocketComponent implements ChangeSource, Cloneable, Iterab
 			RocketComponent copy = c.copyWithOriginalID();
 			this.children.add(copy);
 			copy.parent = this;
+			copy.forEach(RocketComponent::attachDecalListeners);
 		}
 		
 		this.checkComponentStructure();
