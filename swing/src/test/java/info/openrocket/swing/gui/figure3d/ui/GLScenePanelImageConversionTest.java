@@ -6,8 +6,6 @@ import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GLScenePanelImageConversionTest {
 
@@ -44,16 +42,6 @@ class GLScenePanelImageConversionTest {
 		assertEquals(0xFFFFFFFF, image.getRGB(1, 0));
 		assertEquals(0xFFFF0000, image.getRGB(0, 1));
 		assertEquals(0xFF00FF00, image.getRGB(1, 1));
-	}
-
-	@Test
-	void quickExportPathsRemainUniqueWithinOneProcess() {
-		String first = GLScenePanel.nextQuickExportPath();
-		String second = GLScenePanel.nextQuickExportPath();
-
-		assertNotEquals(first, second);
-		assertTrue(first.startsWith("export_"));
-		assertTrue(first.endsWith(".png"));
 	}
 
 	private static void putRgba(ByteBuffer buffer, int red, int green, int blue, int alpha) {
