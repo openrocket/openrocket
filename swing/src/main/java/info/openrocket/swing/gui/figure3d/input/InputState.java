@@ -1,59 +1,82 @@
 package info.openrocket.swing.gui.figure3d.input;
 
 import java.awt.Point;
+import java.awt.event.MouseEvent;
+import java.util.ArrayDeque;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Thread-safe handoff from AWT input listeners to the render thread.
  */
 public class InputState {
-	/**
-	 * Thread-safe container for drag deltas to avoid allocations.
-	 */
+	public enum DragMode { ORBIT, PAN, LIGHT }
+
 	public static final class DragDelta {
+		public final DragMode mode;
+		public final boolean started;
 		public float dx;
 		public float dy;
+
+		private DragDelta(DragMode mode, boolean started) {
+			this.mode = mode;
+			this.started = started;
+		}
 	}
 
-	// Deltas are accumulated over a frame and reset after consumption.
-	private float dx;
-	private float dy;
+	/** Discrete click queued from the EDT with its point, multi-select state and source event. */
+	public record Click(Point point, boolean multiSelect, MouseEvent event) {
+		public Click {
+			point = new Point(point);
+		}
+	}
+
+	private final ArrayDeque<DragDelta> drags = new ArrayDeque<>();
+	private final ArrayDeque<Click> clicks = new ArrayDeque<>();
+	private final ArrayDeque<Point> doubleClicks = new ArrayDeque<>();
+	private final AtomicReference<MouseEvent> activeClickEvent = new AtomicReference<>();
 	private float scrollDelta;
 
 	// Mouse position at the time of the most recent scroll event (window coordinates).
 	public volatile int scrollMouseX = -1;
 	public volatile int scrollMouseY = -1;
 
-	// State flags
-	public volatile boolean isPanning;
-	public volatile boolean isShiftPressed;
-	public volatile boolean isLightDragging;
-	/** True for exactly one frame when a new mouse drag gesture begins. */
-	public volatile boolean dragJustStarted;
-
-	// For thread-safe click detection between UI thread (Swing) and render thread.
-	public final AtomicReference<Point> clickPoint = new AtomicReference<>();
-
-	// Click locations cross from the EDT to the render thread.
-	public final AtomicReference<Point> doubleClickPoint = new AtomicReference<>();
-
-	/**
-	 * Accumulates drag deltas in a thread-safe manner.
-	 */
-	public synchronized void addDrag(float deltaX, float deltaY) {
-		dx += deltaX;
-		dy += deltaY;
+	/** Coalesce movement only within one continuous gesture and mode. */
+	public synchronized void addDrag(float dx, float dy, DragMode mode, boolean started) {
+		DragDelta drag = drags.peekLast();
+		if (drag == null || started || drag.mode != mode) {
+			drag = new DragDelta(mode, started);
+			drags.addLast(drag);
+		}
+		drag.dx += dx;
+		drag.dy += dy;
 	}
 
-	/**
-	 * Consumes and resets the accumulated drag deltas.
-	 */
-	public synchronized DragDelta consumeDragDelta(DragDelta out) {
-		out.dx = dx;
-		out.dy = dy;
-		dx = 0f;
-		dy = 0f;
-		return out;
+	public synchronized DragDelta pollDrag() {
+		return drags.pollFirst();
+	}
+
+	public synchronized void addClick(Point point, boolean multiSelect, MouseEvent event) {
+		clicks.addLast(new Click(point, multiSelect, event));
+	}
+
+	public synchronized Click pollClick() {
+		return clicks.pollFirst();
+	}
+
+	public synchronized void addDoubleClick(Point point) {
+		doubleClicks.addLast(new Point(point));
+	}
+
+	public synchronized Point pollDoubleClick() {
+		return doubleClicks.pollFirst();
+	}
+
+	public void setActiveClickEvent(MouseEvent event) {
+		activeClickEvent.set(event);
+	}
+
+	public MouseEvent consumeActiveClickEvent() {
+		return activeClickEvent.getAndSet(null);
 	}
 
 	/**

@@ -27,7 +27,6 @@ public class DefaultSceneInputProcessor implements SceneInputProcessor {
 	private final Scene scene;
 	private final CameraControls cameraController;
 	private final RenderingConfiguration renderingConfiguration;
-	private final InputState.DragDelta dragDelta = new InputState.DragDelta();
 
 	// Viewport dimensions for coordinate conversion
 	private ViewportDimensions viewport;
@@ -88,29 +87,27 @@ public class DefaultSceneInputProcessor implements SceneInputProcessor {
 	 * Handles different drag modes: orbit (default), pan (with modifier), and light dragging.
 	 */
 	private void processMouseDragInput() {
-		boolean isNewDrag = inputState.dragJustStarted;
-		if (isNewDrag) {
-			inputState.dragJustStarted = false;
-		}
-
-		inputState.consumeDragDelta(dragDelta);
-		if (dragDelta.dx != 0f || dragDelta.dy != 0f) {
+		InputState.DragDelta dragDelta;
+		while ((dragDelta = inputState.pollDrag()) != null) {
 			boolean rotateRocketOnDrag = renderingConfiguration.getVisualEffects().isRotateRocketOnDrag();
+			if (dragDelta.started && dragDelta.mode == InputState.DragMode.ORBIT && rotateRocketOnDrag) {
+				// Capture current pivot at the start of each new rotation drag so the
+				// model matrices and caret drawing stay consistent throughout the gesture.
+				scene.updateRocketPivotFromCamera();
+			}
+			if (dragDelta.dx == 0f && dragDelta.dy == 0f) {
+				continue;
+			}
 			float dragRotationSensitivity = CameraConstants.BASE_ROCKET_ROTATION_SENSITIVITY *
 					renderingConfiguration.getVisualEffects().getDragRotationSensitivity() *
 					cameraController.computeZoomSensitivityFactor();
-			if (inputState.isLightDragging) {
+			if (dragDelta.mode == InputState.DragMode.LIGHT) {
 				updateMainLightRadialAngle(dragDelta.dx, dragDelta.dy);
-			} else if (inputState.isPanning) {
+			} else if (dragDelta.mode == InputState.DragMode.PAN) {
 				int viewportWidth = viewport != null ? viewport.getWindowWidth() : 0;
 				int viewportHeight = viewport != null ? viewport.getWindowHeight() : 0;
 				cameraController.handlePan(dragDelta.dx, dragDelta.dy, viewportWidth, viewportHeight);
 			} else if (rotateRocketOnDrag) {
-				if (isNewDrag) {
-					// Capture current pivot at the start of each new rotation drag so the
-					// model matrices and caret drawing stay consistent throughout the gesture.
-					scene.updateRocketPivotFromCamera();
-				}
 				scene.orbitRocket(dragDelta.dx, dragDelta.dy, dragRotationSensitivity);
 			} else {
 				cameraController.handleOrbit(dragDelta.dx, dragDelta.dy);
@@ -124,11 +121,16 @@ public class DefaultSceneInputProcessor implements SceneInputProcessor {
 	 * and other scene objects.
 	 */
 	private void processClickInput() {
-		Point click = inputState.clickPoint.getAndSet(null);
-		if (click != null) {
-			float[] pixelCoords = convertToFramebufferCoordinates(click.x, click.y);
+		InputState.Click click;
+		while ((click = inputState.pollClick()) != null) {
+			float[] pixelCoords = convertToFramebufferCoordinates(click.point().x, click.point().y);
 			raycaster.update(pixelCoords[0], pixelCoords[1], viewport.getFramebufferWidth(), viewport.getFramebufferHeight(), cameraController.getCamera());
-			scene.updateSelection(raycaster, inputState.isShiftPressed);
+			inputState.setActiveClickEvent(click.event());
+			try {
+				scene.updateSelection(raycaster, click.multiSelect());
+			} finally {
+				inputState.setActiveClickEvent(null);
+			}
 		}
 	}
 
@@ -137,8 +139,8 @@ public class DefaultSceneInputProcessor implements SceneInputProcessor {
 	 * Uses raycasting to identify clicked objects and performs component-specific actions.
 	 */
 	private void processDoubleClickInput() {
-		Point doubleClick = inputState.doubleClickPoint.getAndSet(null);
-		if (doubleClick != null) {
+		Point doubleClick;
+		while ((doubleClick = inputState.pollDoubleClick()) != null) {
 			float[] pixelCoords = convertToFramebufferCoordinates(doubleClick.x, doubleClick.y);
 
 			raycaster.update(pixelCoords[0], pixelCoords[1], viewport.getFramebufferWidth(), viewport.getFramebufferHeight(), cameraController.getCamera());
