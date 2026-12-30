@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CancellationException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -61,6 +62,14 @@ public class GeneralRocketSaver {
 		 * @param progress int value between 0 and 100 representing percent complete.
 		 */
 		public void setProgress(int progress);
+
+		/**
+		 * Called after the temporary file is closed, before touching the destination.
+		 * Return false to cancel, or true to commit and stop accepting cancellation.
+		 */
+		default boolean beginCommit() {
+			return true;
+		}
 
 	}
 
@@ -122,19 +131,18 @@ public class GeneralRocketSaver {
 		// Write to a temporary file in the same directory as the specified file.
 		File temporaryNewFile = File.createTempFile("ORSave", ".tmp", dest.getParentFile());
 
-		OutputStream s = new BufferedOutputStream(new FileOutputStream(temporaryNewFile));
-
-		if (progress != null) {
-			long estimatedSize = this.estimateFileSize(doc, opts);
-			s = new ProgressOutputStream(s, estimatedSize, progress);
-		}
 		try {
-			save(dest.getName(), s, doc, opts);
-		} catch (DecalNotFoundException decex) {
+			try (OutputStream stream = new BufferedOutputStream(new FileOutputStream(temporaryNewFile))) {
+				OutputStream output = progress == null ? stream
+						: new ProgressOutputStream(stream, estimateFileSize(doc, opts), progress);
+				save(dest.getName(), output, doc, opts);
+			}
+			if (progress != null && !progress.beginCommit()) {
+				throw new CancellationException();
+			}
+		} catch (IOException | DecalNotFoundException | RuntimeException e) {
 			temporaryNewFile.delete();
-			throw decex;
-		} finally {
-			s.close();
+			throw e;
 		}
 
 		// Move the temporary new file over the specified file.

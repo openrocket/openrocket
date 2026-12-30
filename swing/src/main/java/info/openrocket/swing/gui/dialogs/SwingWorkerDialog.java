@@ -6,6 +6,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.util.function.BooleanSupplier;
 
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -52,14 +53,17 @@ public class SwingWorkerDialog extends JDialog implements PropertyChangeListener
 
 	private final SwingWorker<?, ?> worker;
 	private final JProgressBar progressBar;
+	private final BooleanSupplier cancelWorker;
 	
 	private boolean cancelled = false;
 	
 	
-	private SwingWorkerDialog(Window parent, String title, String label, SwingWorker<?, ?> w) {
+	private SwingWorkerDialog(Window parent, String title, String label, SwingWorker<?, ?> w,
+			BooleanSupplier cancelWorker) {
 		super(parent, title, ModalityType.DOCUMENT_MODAL);
 		
 		this.worker = w;
+		this.cancelWorker = cancelWorker;
 		w.addPropertyChangeListener(this);
 		
 		JPanel panel = new JPanel(new MigLayout("fill"));
@@ -98,9 +102,10 @@ public class SwingWorkerDialog extends JDialog implements PropertyChangeListener
 	}
 	
 	private void cancel() {
-		cancelled = true;
-		worker.cancel(true);
-		close();
+		if (cancelWorker.getAsBoolean()) {
+			cancelled = true;
+			close();
+		}
 	}
 	
 	private void close() {
@@ -129,7 +134,15 @@ public class SwingWorkerDialog extends JDialog implements PropertyChangeListener
 	 */
 	public static boolean runWorker(Window parent, String title, String label,
 			SwingWorker<?, ?> worker) {
-		
+		return runWorker(parent, title, label, worker, () -> worker.cancel(true));
+	}
+
+	/**
+	 * Use a cancellation request that can decline once the operation is irreversible.
+	 * If cancellation is declined, keep waiting for the actual result.
+	 */
+	public static boolean runWorker(Window parent, String title, String label,
+			SwingWorker<?, ?> worker, BooleanSupplier cancelWorker) {
 		log.info("Running SwingWorker " + worker);
 		
 		// Start timing the worker
@@ -176,7 +189,11 @@ public class SwingWorkerDialog extends JDialog implements PropertyChangeListener
 		// Dialog is required
 		
 		log.info("Opening dialog for SwingWorker " + worker);
-		SwingWorkerDialog dialog = new SwingWorkerDialog(parent, title, label, worker);
+		SwingWorkerDialog dialog = new SwingWorkerDialog(parent, title, label, worker, cancelWorker);
+		if (worker.isDone()) {
+			dialog.close();
+			return true;
+		}
 		dialog.setVisible(true);
 		log.info("Worker done, cancelled=" + dialog.cancelled);
 		
