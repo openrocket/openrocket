@@ -2,6 +2,7 @@ package info.openrocket.swing.gui.print.visitor;
 
 import com.itextpdf.text.Document;
 import com.itextpdf.text.DocumentException;
+import com.itextpdf.text.ExceptionConverter;
 import com.itextpdf.text.pdf.PdfWriter;
 import info.openrocket.swing.gui.print.AbstractPrintable;
 import info.openrocket.swing.gui.print.PrintableNoseCone;
@@ -86,7 +87,7 @@ public class TransitionStrategy extends AbstractPrintStrategy <Boolean> {
             render(pfs);
         }
         catch (DocumentException e) {
-            log.error("Could not render the transition.", e);
+            throw new ExceptionConverter(e);
         }
         return true;
     }

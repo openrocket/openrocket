@@ -73,14 +73,15 @@ public class PrintController {
      * @param settings    the print settings
      * @param rotation    the angle the rocket figure is rotated
      * @param runSims     determines whether to re-run out of date simulations or not
+     * @throws IOException if the PDF cannot be written or the output stream cannot be closed
      */
     public void print(OpenRocketDocument doc, Iterator<PrintableContext> toBePrinted, OutputStream outputFile,
-                      PrintSettings settings, double rotation, boolean runSims) {
+                      PrintSettings settings, double rotation, boolean runSims) throws IOException {
 
-        Document idoc = new Document(getSize(settings));
-        PdfWriter writer = null;
-        try {
-            writer = PdfWriter.getInstance(idoc, outputFile);
+        try (outputFile) {
+            Document idoc = new Document(getSize(settings));
+            PdfWriter writer = PdfWriter.getInstance(idoc, outputFile);
+            writer.setCloseStream(false);
             writer.setStrictImageSequence(true);
 
             writer.addViewerPreference(PdfName.PRINTSCALING, PdfName.NONE);
@@ -100,9 +101,12 @@ public class PrintController {
                 switch (printableContext.getPrintable()) {
                     case DESIGN_REPORT:
                         DesignReport dp = new DesignReport(doc, idoc, rotation, runSims, true, this.window);
-                        dp.writeToDocument(writer);
-                        idoc.newPage();
-						dp.restoreUITheme();
+                        try {
+                            dp.writeToDocument(writer);
+                            idoc.newPage();
+                        } finally {
+                            dp.restoreUITheme();
+                        }
                         break;
 
 					case MONTE_CARLO_REPORT:
@@ -166,19 +170,10 @@ public class PrintController {
             if (writer.getCurrentDocumentSize() <= 140) {
                 writer.setPageEmpty(false);
             }
-            writer.close();
+            // Closing the document finalizes the writer and its cross-reference table.
             idoc.close();
-        }
-        catch (DocumentException | ExceptionConverter e) {
-        }
-        finally {
-            if (outputFile != null) {
-                try {
-                    outputFile.close();
-                }
-                catch (IOException e) {
-                }
-            }
+        } catch (DocumentException | ExceptionConverter e) {
+            throw new IOException(e.getMessage(), e);
         }
     }
 

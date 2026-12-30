@@ -3,6 +3,7 @@ package info.openrocket.swing.gui.print.visitor;
 import com.itextpdf.awt.PdfGraphics2D;
 import com.itextpdf.text.Document;
 import com.itextpdf.text.DocumentException;
+import com.itextpdf.text.ExceptionConverter;
 import com.itextpdf.text.Rectangle;
 import com.itextpdf.text.pdf.PdfContentByte;
 import com.itextpdf.text.pdf.PdfWriter;
@@ -77,7 +78,7 @@ public class FinMarkingGuideStrategy {
                         document, writer, image);
             }
         } catch (DocumentException e) {
-            log.error("Could not render the fin marking guide.", e);
+            throw new ExceptionConverter(e);
         }
     }
 

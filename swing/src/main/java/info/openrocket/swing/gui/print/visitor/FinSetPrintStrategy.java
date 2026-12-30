@@ -5,6 +5,7 @@ package info.openrocket.swing.gui.print.visitor;
 
 import com.itextpdf.text.Document;
 import com.itextpdf.text.DocumentException;
+import com.itextpdf.text.ExceptionConverter;
 import com.itextpdf.text.pdf.PdfWriter;
 import info.openrocket.swing.gui.print.AbstractPrintable;
 import info.openrocket.swing.gui.print.PrintableFinSet;
@@ -60,7 +61,7 @@ public class FinSetPrintStrategy extends AbstractPrintStrategy<Void> {
                 render(pfs);
             }
             catch (DocumentException e) {
-                log.error("Could not render fin.", e);
+                throw new ExceptionConverter(e);
             }
         }
     }
