@@ -119,7 +119,7 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 	// Undoable rocket/simulation edit revision (restored via undoModIDHistory); starts at ZERO so INVALID stays a pure unsaved sentinel.
 	private ModID modID = ModID.ZERO;
 	private ModID savedID = ModID.ZERO; // modID at last save, or ModID.INVALID when setSaved(false)
-	// Persisted revision for changes not reverted by undo (e.g., DocumentPreferences, simulated flight data).
+	// Persisted revision for changes not reverted by undo (e.g., DocumentPreferences, simulated flight data, photo settings).
 	private ModID nonUndoableModID = ModID.ZERO;
 	private ModID savedNonUndoableModID = ModID.ZERO; // nonUndoableModID at last save, or ModID.INVALID
 	
@@ -1073,7 +1073,13 @@ public class OpenRocketDocument implements ComponentChangeListener, StateChangeL
 	}
 
 	public void setPhotoSettings(Map<String, String> photoSettings) {
-		this.photoSettings = photoSettings;
+		Map<String, String> next = photoSettings == null ? Map.of() : photoSettings;
+		if (this.photoSettings.equals(next)) {
+			return;
+		}
+		this.photoSettings = new HashMap<>(next);
+		nonUndoableModID = new ModID();
+		fireDocumentChangeEvent(new DocumentChangeEvent(this));
 	}
 
 	public DocumentPreferences getDocumentPreferences() {

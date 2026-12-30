@@ -105,7 +105,6 @@ public class PhotoFrame extends JFrame {
 				doc.setPhotoSettings(parameters);
 			}
 		};
-		photoSettings.addChangeListener(photoSettingsListener);
 
 		this.setMinimumSize(new Dimension(160, 150));
 		this.setSize(1024, 768);
@@ -151,6 +150,8 @@ public class PhotoFrame extends JFrame {
 		settings.setType(Window.Type.NORMAL);
 		GUIUtil.setWindowIcons(settings);
 		settings.pack();
+		// Initializing the controls can fire change events for the default values.
+		photoSettings.addChangeListener(photoSettingsListener);
 		settings.setLocationByPlatform(true);
 		GUIUtil.rememberWindowSize(settings);
 		GUIUtil.rememberWindowPosition(settings);
