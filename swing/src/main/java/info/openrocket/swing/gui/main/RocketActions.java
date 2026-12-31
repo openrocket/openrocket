@@ -1,7 +1,6 @@
 package info.openrocket.swing.gui.main;
 
 
-import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.io.Serial;
@@ -67,15 +66,15 @@ public class RocketActions {
 	// Lazy-loaded KeyStroke constants to avoid HeadlessException during class initialization in test environments
 	private static class KeyStrokes {
 		static final KeyStroke CUT = KeyStroke.getKeyStroke(KeyEvent.VK_X,
-				Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx());
+				GUIUtil.getMenuShortcutKeyMask());
 		static final KeyStroke COPY = KeyStroke.getKeyStroke(KeyEvent.VK_C,
-				Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx());
+				GUIUtil.getMenuShortcutKeyMask());
 		static final KeyStroke PASTE = KeyStroke.getKeyStroke(KeyEvent.VK_V,
-				Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx());
+				GUIUtil.getMenuShortcutKeyMask());
 		static final KeyStroke DUPLICATE = KeyStroke.getKeyStroke(KeyEvent.VK_D,
-				Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx());
+				GUIUtil.getMenuShortcutKeyMask());
 		static final KeyStroke EDIT = KeyStroke.getKeyStroke(KeyEvent.VK_E,
-				Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx());
+				GUIUtil.getMenuShortcutKeyMask());
 		static final KeyStroke DELETE = KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0);
 	}
 
