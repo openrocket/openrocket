@@ -354,6 +354,8 @@ public class BooleanModel extends AbstractAction implements StateChangeListener,
 				this.removePropertyChangeListener(l);
 			}
 		}
+		components.clear();
+		componentEnableState.clear();
 		modelInvalidator.invalidateMe();
 	}
 	

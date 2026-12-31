@@ -790,10 +790,10 @@ public class GUIUtil {
 		} else if (c instanceof AbstractButton) {
 			
 			AbstractButton button = (AbstractButton) c;
+			Action model = button.getAction();
 			for (ActionListener l : button.getActionListeners()) {
 				button.removeActionListener(l);
 			}
-			Action model = button.getAction();
 			button.setAction(new AbstractAction() {
 				private static final long serialVersionUID = 3499667830135101535L;
 
