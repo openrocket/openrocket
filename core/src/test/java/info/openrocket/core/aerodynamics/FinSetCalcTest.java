@@ -228,9 +228,9 @@ public class FinSetCalcTest {
 
 		conditions.setMach(supersonicMach);
 		double supersonicValue = calculator.calculateFinCNa(conditions);
-		double supersonicBetaCubed = Math.pow(supersonicMach * supersonicMach - 1, 1.5);
-		double supersonicDerivative = -fins.getPlanformArea() / conditions.getRefArea()
-				* 2 * supersonicMach / supersonicBetaCubed;
+		conditions.setMach(supersonicMach + derivativeStep);
+		double aboveSupersonicValue = calculator.calculateFinCNa(conditions);
+		double supersonicDerivative = (aboveSupersonicValue - supersonicValue) / derivativeStep;
 
 		PolyInterpolator interpolator = new PolyInterpolator(
 				new double[] { subsonicMach, supersonicMach },
@@ -242,7 +242,282 @@ public class FinSetCalcTest {
 		conditions.setMach(queryMach);
 		double actual = calculator.calculateFinCNa(conditions);
 		assertEquals(expected, actual, EPSILON,
-				"Transonic CNa should use the derivative at the Mach 0.9 endpoint");
+				"Transonic CNa should use the exact endpoint derivatives at Mach 0.9 and Mach 1.5");
+	}
+
+	/**
+	 * Verify that supersonic single-fin CNa uses two-sided Busemann pressure
+	 * difference (4/beta linear slope + 2*K3*alpha^2) with 3D fin-tip Mach-cone
+	 * relief, and continues to decay physically above Mach 5 without clamping.
+	 */
+	@Test
+	public void testSupersonicFinCNaTwoSidedWithTipRelief() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		TrapezoidFinSet fins = (TrapezoidFinSet) rocket.getChild(0).getChild(1).getChild(0);
+		// Rectangular fin: linear theory gives 1 - 1/(2 beta A) for beta*A >= 1 (Evvard, NACA Report 951)
+		fins.setTipChord(fins.getRootChord());
+		fins.setSweep(0.0);
+		FlightConditions conditions = new FlightConditions(rocket.getSelectedConfiguration());
+		TestableFinSetCalc calculator = new TestableFinSetCalc(fins);
+
+		double span = fins.getSpan();
+		double finArea = fins.getPlanformArea();
+		double ar = 2.0 * span * span / finArea;
+		double ref = conditions.getRefArea();
+
+		// Zero AoA at Mach 2.0, 4.0, and 6.0 (verifying no Mach 4.9 lookup-table clamping)
+		conditions.setAOA(0.0);
+		for (double mach : new double[] { 2.0, 4.0, 6.0 }) {
+			conditions.setMach(mach);
+			double beta = Math.sqrt(mach * mach - 1.0);
+			double expected = (finArea / ref) * (4.0 / beta) * (1.0 - 0.5 / (beta * ar));
+			assertEquals(expected, calculator.calculateFinCNa(conditions), 1.0e-9,
+					"Unexpected supersonic zero-AoA CNa at Mach " + mach);
+		}
+
+		// Verify supersonic CNa continues decreasing past Mach 5 (old table clamped at Mach 4.9)
+		conditions.setMach(4.9);
+		double cna49 = calculator.calculateFinCNa(conditions);
+		conditions.setMach(6.0);
+		double cna60 = calculator.calculateFinCNa(conditions);
+		assertTrue(cna60 < cna49, "Supersonic CNa must continue decreasing above Mach 4.9");
+
+		// Verify nonzero AoA adds the symmetric two-sided cubic term (no K2*alpha term)
+		double alpha = Math.toRadians(5.0);
+		conditions.setMach(2.0);
+		conditions.setAOA(0.0);
+		double cnaZero = calculator.calculateFinCNa(conditions);
+		conditions.setAOA(alpha);
+		double cnaAlpha = calculator.calculateFinCNa(conditions);
+		double m = 2.0;
+		double beta = Math.sqrt(m * m - 1.0);
+		double gamma = 1.4;
+		double k3 = ((gamma + 1.0) * Math.pow(m, 8)
+				+ (2.0 * gamma * gamma - 7.0 * gamma - 5.0) * Math.pow(m, 6)
+				+ 10.0 * (gamma + 1.0) * Math.pow(m, 4) + 8.0) / (6.0 * Math.pow(beta, 7));
+		double tipRelief = 1.0 - 0.5 / (beta * ar);
+		double expectedDelta = (finArea / ref) * (2.0 * k3 * alpha * alpha) * tipRelief;
+		assertEquals(cnaZero + expectedDelta, cnaAlpha, 1.0e-9,
+				"Supersonic CNa AoA dependence should use two-sided 2*K3*alpha^2 with tip relief");
+	}
+
+	/**
+	 * Verify C^1 smoothness of supersonic CNa across beta*A = 1 and across the
+	 * transonic boundaries (Mach 0.9 and 1.5), as well as the slender-wing limit
+	 * for very low aspect ratio fins.
+	 */
+	@Test
+	public void testSupersonicFinCNaContinuityAndSlenderLimit() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		TrapezoidFinSet fins = (TrapezoidFinSet) rocket.getChild(0).getChild(1).getChild(0);
+
+		// Low aspect ratio (ar = 0.5) so beta*ar = 1 occurs at Mach = sqrt(5) ~ 2.236
+		fins.setHeight(0.01);
+		fins.setRootChord(0.04);
+		fins.setTipChord(0.04);
+		fins.setSweep(0.0);
+
+		FlightConditions conditions = new FlightConditions(rocket.getSelectedConfiguration());
+		conditions.setAOA(0.0);
+		TestableFinSetCalc calculator = new TestableFinSetCalc(fins);
+
+		double ar = 2.0 * fins.getSpan() * fins.getSpan() / fins.getPlanformArea();
+		double machTransition = Math.sqrt(1.0 + 1.0 / (ar * ar));
+		double dm = 1.0e-5;
+
+		conditions.setMach(machTransition - dm);
+		double belowVal = calculator.calculateFinCNa(conditions);
+		conditions.setMach(machTransition);
+		double atVal = calculator.calculateFinCNa(conditions);
+		conditions.setMach(machTransition + dm);
+		double aboveVal = calculator.calculateFinCNa(conditions);
+
+		assertEquals(atVal, belowVal, 1.0e-7, "CNa must be continuous below beta*A = 1");
+		assertEquals(atVal, aboveVal, 1.0e-7, "CNa must be continuous above beta*A = 1");
+
+		// Both one-sided derivatives vanish at beta*A = 1
+		double leftSlope = (atVal - belowVal) / dm;
+		double rightSlope = (aboveVal - atVal) / dm;
+		assertEquals(0.0, leftSlope, 1.0e-3, "Left derivative should vanish at beta*A = 1");
+		assertEquals(0.0, rightSlope, 1.0e-3, "Right derivative should vanish at beta*A = 1");
+
+		// Verify C^1 continuity at Mach 1.5 even when beta*A < 1
+		double m15 = 1.5;
+		conditions.setMach(m15 - dm);
+		double below15 = calculator.calculateFinCNa(conditions);
+		conditions.setMach(m15);
+		double at15 = calculator.calculateFinCNa(conditions);
+		conditions.setMach(m15 + dm);
+		double above15 = calculator.calculateFinCNa(conditions);
+		assertEquals((at15 - below15) / dm, (above15 - at15) / dm, 1.0e-3,
+				"CNa must be C^1-continuous across Mach 1.5 for low-aspect-ratio fins");
+
+		// Verify slender-wing limit: as ar -> 0, supersonic CNa1 -> pi * s^2 / A_ref
+		fins.setHeight(0.005);
+		fins.setRootChord(1.0);
+		fins.setTipChord(1.0);
+		TestableFinSetCalc slenderCalc = new TestableFinSetCalc(fins);
+		conditions.setMach(2.0);
+		double expectedSlender = Math.PI * fins.getSpan() * fins.getSpan() / conditions.getRefArea();
+		assertEquals(expectedSlender, slenderCalc.calculateFinCNa(conditions), expectedSlender * 0.02,
+				"Very low aspect ratio supersonic fin CNa should approach the slender-wing limit");
+	}
+
+	@Test
+	public void testTipReliefStaysBoundedForSweptFins() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		TrapezoidFinSet fins = (TrapezoidFinSet) rocket.getChild(0).getChild(1).getChild(0);
+		FlightConditions conditions = new FlightConditions(rocket.getSelectedConfiguration());
+		conditions.setAOA(0.0);
+
+		for (double sweep : new double[] { 0.15, 0.20 }) {
+			for (double tip : new double[] { 0.02, 0.01, 0.0 }) {
+				fins.setFinShape(0.02, tip, sweep, 0.05, fins.getThickness());
+				TestableFinSetCalc calculator = new TestableFinSetCalc(fins);
+				double previous = 0.0;
+				for (int i = 15; i <= 50; i++) {
+					double mach = i / 10.0;
+					conditions.setMach(mach);
+					double flatPlate = 4.0 / Math.sqrt(mach * mach - 1.0)
+							* fins.getPlanformArea() / conditions.getRefArea();
+					double relief = calculator.calculateFinCNa(conditions) / flatPlate;
+					assertTrue(relief >= previous - 1e-12 && relief <= 1.0 + 1e-12,
+							"Unexpected relief " + relief + " at Mach " + mach + ", sweep " + sweep + ", tip " + tip);
+					previous = relief;
+				}
+			}
+		}
+	}
+
+	@Test
+	public void testTransonicCNaSlopeAtNonzeroAngleOfAttack() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		TrapezoidFinSet fins = (TrapezoidFinSet) rocket.getChild(0).getChild(1).getChild(0);
+		FlightConditions conditions = new FlightConditions(rocket.getSelectedConfiguration());
+		double dm = 1e-6;
+		// Exercise both sides of the tip-relief model at the transonic endpoint.
+		for (double sweep : new double[] { 0.0, 0.20 }) {
+			fins.setFinShape(0.05, 0.05, sweep, 0.05, fins.getThickness());
+			TestableFinSetCalc calculator = new TestableFinSetCalc(fins);
+			for (double angle : new double[] { 2.0, 5.0, 10.0 }) {
+				conditions.setAOA(Math.toRadians(angle));
+				conditions.setMach(1.5 - dm);
+				double below = calculator.calculateFinCNa(conditions);
+				conditions.setMach(1.5);
+				double at = calculator.calculateFinCNa(conditions);
+				conditions.setMach(1.5 + dm);
+				double above = calculator.calculateFinCNa(conditions);
+				assertEquals((at - below) / dm, (above - at) / dm, 1e-3,
+						"CNa slope at Mach 1.5, AoA " + angle + ", sweep " + sweep);
+			}
+		}
+	}
+
+	/**
+	 * Compare supersonic delta-fin CNa with exact linear theory, which is independent of the
+	 * tip-relief model: a delta wing with a supersonic leading edge carries the full
+	 * two-dimensional {@code 4 / beta} loading, and one with a subsonic leading edge has
+	 * {@code CNa = (4 / beta) * (pi m / 2) / E(sqrt(1 - m^2))}, {@code m = beta / tan(Lambda_LE)}
+	 * (Stewart; Puckett and Stewart, Q. Appl. Math. 1947).
+	 */
+	@Test
+	public void testSupersonicDeltaFinCNaMatchesLinearTheory() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		TrapezoidFinSet fins = (TrapezoidFinSet) rocket.getChild(0).getChild(1).getChild(0);
+		FlightConditions conditions = new FlightConditions(rocket.getSelectedConfiguration());
+		conditions.setAOA(0.0);
+		double ref = conditions.getRefArea();
+
+		// tan(Lambda_LE) = 1, A = 4: supersonic leading edge for all M > sqrt(2)
+		fins.setFinShape(0.1, 0.0, 0.1, 0.1, fins.getThickness());
+		TestableFinSetCalc calculator = new TestableFinSetCalc(fins);
+		for (double mach : new double[] { 1.6, 2.0, 3.0 }) {
+			conditions.setMach(mach);
+			double beta = Math.sqrt(mach * mach - 1.0);
+			double expected = fins.getPlanformArea() / ref * 4.0 / beta;
+			assertEquals(expected, calculator.calculateFinCNa(conditions), expected * 1.0e-6,
+					"Delta fin with supersonic leading edge at Mach " + mach);
+		}
+
+		// tan(Lambda_LE) = 2, A = 2: subsonic leading edge below M = sqrt(5)
+		fins.setFinShape(0.1, 0.0, 0.1, 0.05, fins.getThickness());
+		calculator = new TestableFinSetCalc(fins);
+		for (double mach : new double[] { 1.6, 1.8, 2.0 }) {
+			conditions.setMach(mach);
+			double beta = Math.sqrt(mach * mach - 1.0);
+			double m = beta / 2.0;
+			double expected = fins.getPlanformArea() / ref * 4.0 / beta
+					* (Math.PI * m / 2.0) / completeEllipticE(Math.sqrt(1.0 - m * m));
+			assertEquals(expected, calculator.calculateFinCNa(conditions), expected * 0.03,
+					"Delta fin with subsonic leading edge at Mach " + mach);
+		}
+	}
+
+	/**
+	 * The tip Mach-cone loss scales with the square of the tip chord, so a tapered fin loses
+	 * {@code (c_t * s / A_fin)^2} of what a rectangular fin of the same aspect ratio loses.
+	 */
+	@Test
+	public void testSupersonicTipLossRatioFromTipChord() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		TrapezoidFinSet fins = (TrapezoidFinSet) rocket.getChild(0).getChild(1).getChild(0);
+		FlightConditions conditions = new FlightConditions(rocket.getSelectedConfiguration());
+		conditions.setAOA(0.0);
+		conditions.setMach(2.0);
+		double beta = Math.sqrt(3.0);
+		double lostArea = Math.pow(fins.getTipChord(), 2) / (4 * beta);
+		double expected = 4 / beta * (fins.getPlanformArea() - lostArea) / conditions.getRefArea();
+		assertEquals(expected, new TestableFinSetCalc(fins).calculateFinCNa(conditions), 1.0e-9);
+	}
+
+	/** Complete elliptic integral of the second kind, by Simpson's rule. */
+	private static double completeEllipticE(double k) {
+		int n = 2000;
+		double h = Math.PI / 2.0 / n;
+		double sum = 0;
+		for (int i = 0; i <= n; i++) {
+			double s = Math.sin(i * h);
+			double f = Math.sqrt(1.0 - k * k * s * s);
+			sum += (i == 0 || i == n) ? f : (i % 2 == 1 ? 4 * f : 2 * f);
+		}
+		return sum * h / 3.0;
+	}
+
+	/**
+	 * Verify that supersonic roll damping uses two-sided Busemann theory with tip
+	 * relief and is strictly antisymmetric in roll rate.
+	 */
+	@Test
+	public void testSupersonicRollDampingSymmetryAndConsistency() {
+		Rocket rocket = TestRockets.makeEstesAlphaIII();
+		TrapezoidFinSet fins = (TrapezoidFinSet) rocket.getChild(0).getChild(1).getChild(0);
+		FlightConditions conditions = new FlightConditions(rocket.getSelectedConfiguration());
+		conditions.setMach(2.0);
+		conditions.setAOA(0.0);
+
+		conditions.setRollRate(20.0);
+		AerodynamicForces posRoll = sumFins(fins, conditions);
+		conditions.setRollRate(-20.0);
+		AerodynamicForces negRoll = sumFins(fins, conditions);
+
+		assertTrue(posRoll.getCrollDamp() > 0.0, "Positive roll rate must produce positive roll damping");
+		assertEquals(-posRoll.getCrollDamp(), negRoll.getCrollDamp(), 1.0e-12,
+				"Supersonic roll damping must be an odd function of roll rate");
+
+		// Equilibrium roll rate check for small cant angle at Mach 2.0:
+		// For the trapezoidal Alpha III fins, two-sided forcing and damping must balance
+		// at a physically consistent roll rate where fin tip local angle is near cantAngle.
+		fins.setCantAngle(Math.toRadians(2.0));
+		conditions.setRollRate(0.0);
+		AerodynamicForces forcingOnly = sumFins(fins, conditions);
+		double forcing = forcingOnly.getCrollForce();
+		double rMid = fins.getBodyRadius() + fins.getSpan() / 2.0;
+		double approxEqRollRate = fins.getCantAngle() * conditions.getVelocity() / rMid;
+		conditions.setRollRate(approxEqRollRate);
+		AerodynamicForces atApproxEq = sumFins(fins, conditions);
+		double ratio = atApproxEq.getCrollDamp() / forcing;
+		assertTrue(ratio > 0.7 && ratio < 1.5,
+				"Supersonic roll damping and roll forcing should be consistently scaled (ratio=" + ratio + ")");
 	}
 
 	@Test
