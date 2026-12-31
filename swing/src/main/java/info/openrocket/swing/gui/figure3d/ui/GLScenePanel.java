@@ -10,6 +10,7 @@ import info.openrocket.core.util.CoordinateIF;
 import info.openrocket.core.util.StateChangeListener;
 import info.openrocket.swing.gui.figure3d.constants.RenderingConstants;
 import info.openrocket.swing.gui.figure3d.input.InputState;
+import info.openrocket.swing.gui.figure3d.input.InputState.DragMode;
 import info.openrocket.swing.gui.figure3d.input.KeyboardHandler;
 import info.openrocket.swing.gui.figure3d.rendering.GLContextDiagnostics;
 import info.openrocket.swing.gui.figure3d.rendering.GpuResourceTracker;
@@ -51,6 +52,8 @@ import java.awt.Point;
 import java.awt.Window;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
@@ -156,8 +159,6 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 	private final Rocket rocket;
 	/** Renderer for {@link #renderOffscreen}, kept between renders; only used on the render thread. */
 	private RealisticRenderer offscreenRenderer;
-	// Captures the AWT mouse event that triggered the most recent click-based selection update.
-	private final AtomicReference<MouseEvent> pendingSelectionClickEvent = new AtomicReference<>();
 	private volatile Runnable renderActivityCallback;
 	private volatile Runnable renderRequestCallback;
 	private volatile Runnable uiThemeListener;
@@ -563,17 +564,23 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 		addMouseWheelListener(mouseAdapter);
 
 		setFocusable(true);
+		addFocusListener(new FocusAdapter() {
+			@Override
+			public void focusLost(FocusEvent e) {
+				keyboardHandler.clearAllKeyStates();
+			}
+		});
 		addKeyListener(new KeyAdapter() {
 			@Override
 			public void keyPressed(KeyEvent e) {
-				markRenderActivity();
 				keyboardHandler.handleKeyEvent(e.getKeyCode(), 1);
+				markRenderActivity();
 			}
 
 			@Override
 			public void keyReleased(KeyEvent e) {
-				markRenderActivity();
 				keyboardHandler.handleKeyEvent(e.getKeyCode(), 0);
+				markRenderActivity();
 			}
 		});
 	}
@@ -589,7 +596,7 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 	private class CanvasMouseHandler extends MouseAdapter {
 		private Point pressPoint;
 		private Point lastPoint;
-		private boolean isDragging;
+		private DragMode dragMode;
 		private int activeDragButton = MouseEvent.NOBUTTON;
 
 		@Override
@@ -601,16 +608,13 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 				return;
 			}
 			if (isTrackedDragButton(e)) {
-				// Track modifier state for multi-selection.
-				InputState inputState = orchestrator.getInputHandler().getInputState();
-				inputState.isShiftPressed = e.isShiftDown() || e.isMetaDown();
 				// Use Swing's built-in click count to detect double-clicks on left button.
 				if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2) {
-					inputState.doubleClickPoint.set(e.getPoint());
+					orchestrator.getInputHandler().getInputState().addDoubleClick(e.getPoint());
 				}
 				pressPoint = e.getPoint();
 				lastPoint = e.getPoint();
-				isDragging = false;
+				dragMode = null;
 				activeDragButton = e.getButton();
 				setDragInteractionActive(true);
 			}
@@ -625,22 +629,18 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 			}
 			if (isTrackedDragButton(e)) {
 				InputState inputState = orchestrator.getInputHandler().getInputState();
-				// We check for !isDragging to differentiate a click from a drag-release.
 				// A double-click will also fire this event for the second click.
-				if (!isDragging && pressPoint != null &&
+				if (dragMode == null && pressPoint != null &&
 						(SwingUtilities.isLeftMouseButton(e) || SwingUtilities.isRightMouseButton(e))) {
 					// Right-click popup selection mirrors the 2D view and does not use
 					// shift/meta as a multi-select modifier.
-					inputState.isShiftPressed = SwingUtilities.isLeftMouseButton(e) &&
+					boolean multiSelect = SwingUtilities.isLeftMouseButton(e) &&
 							(e.isShiftDown() || e.isMetaDown());
-					inputState.clickPoint.set(pressPoint);
-					pendingSelectionClickEvent.set(e);
+					inputState.addClick(pressPoint, multiSelect, e);
 				}
 				pressPoint = null;
-				isDragging = false;
+				dragMode = null;
 				activeDragButton = MouseEvent.NOBUTTON;
-				inputState.isLightDragging = false;
-				inputState.isPanning = false;
 				setDragInteractionActive(false);
 			}
 			// Mark dirty after leaving interaction mode so the release frame is
@@ -656,31 +656,27 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 			}
 			if (isTrackedDragButton(activeDragButton) && pressPoint != null) {
 				InputState inputState = orchestrator.getInputHandler().getInputState();
-				if (!isDragging && pressPoint.distanceSq(e.getPoint()) > CLICK_DRAG_THRESHOLD_SQ) {
-					isDragging = true;
-					inputState.dragJustStarted = true;
-				}
-
-				if (isDragging) {
-					updateDragMode(inputState, e);
-
-					// Always update the drag delta
+				if (dragMode != null || pressPoint.distanceSq(e.getPoint()) > CLICK_DRAG_THRESHOLD_SQ) {
+					DragMode mode = getDragMode(e);
 					float deltaX = e.getX() - lastPoint.x;
 					float deltaY = e.getY() - lastPoint.y;
-					inputState.addDrag(deltaX, deltaY);
+					inputState.addDrag(deltaX, deltaY, mode, dragMode != mode);
+					dragMode = mode;
 				}
 				lastPoint = e.getPoint();
 			}
 			markRenderActivity();
 		}
 
-		private void updateDragMode(InputState inputState, MouseEvent e) {
+		private DragMode getDragMode(MouseEvent e) {
 			boolean isRightDrag = activeDragButton == MouseEvent.BUTTON3;
 			boolean isMiddleDrag = activeDragButton == MouseEvent.BUTTON2;
 			boolean isAltDown = (e.getModifiersEx() & MouseEvent.ALT_DOWN_MASK) != 0;
 			boolean isCtrlDown = (e.getModifiersEx() & MouseEvent.CTRL_DOWN_MASK) != 0;
-			inputState.isLightDragging = isRightDrag || isAltDown;
-			inputState.isPanning = !inputState.isLightDragging && (panModeEnabled || isCtrlDown || isMiddleDrag);
+			if (isRightDrag || isAltDown) {
+				return DragMode.LIGHT;
+			}
+			return panModeEnabled || isCtrlDown || isMiddleDrag ? DragMode.PAN : DragMode.ORBIT;
 		}
 
 		private boolean isTrackedDragButton(MouseEvent e) {
@@ -1526,7 +1522,10 @@ public class GLScenePanel extends AWTGLCanvas implements HUDUpdateListener {
 	 * If the selection changed programmatically (e.g., via setSelection), this returns null.
 	 */
 	public MouseEvent consumePendingSelectionClickEvent() {
-		return pendingSelectionClickEvent.getAndSet(null);
+		Scene3DOrchestrator orchestrator = scene3DOrchestrator;
+		return orchestrator != null
+				? orchestrator.getInputHandler().getInputState().consumeActiveClickEvent()
+				: null;
 	}
 
 	public Scene3DOrchestrator getScene3DOrchestrator() {

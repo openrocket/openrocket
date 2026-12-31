@@ -1,8 +1,10 @@
 package info.openrocket.swing.gui.figure3d.input;
 
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Handles keyboard input with support for single-press and press-and-hold actions.
@@ -15,7 +17,7 @@ public class KeyboardHandler {
 	private final Set<Integer> pressedKeys = ConcurrentHashMap.newKeySet();
 	private final Map<Integer, Runnable> singlePressActions = new ConcurrentHashMap<>();
 	private final Map<Integer, Runnable> pressAndHoldActions = new ConcurrentHashMap<>();
-	private final Set<Integer> singlePressHandled = ConcurrentHashMap.newKeySet();
+	private final Queue<Runnable> pendingPresses = new ConcurrentLinkedQueue<>();
 
 	/**
 	 * Processes key events and updates internal key state.
@@ -27,12 +29,13 @@ public class KeyboardHandler {
 			// AWT emits repeated keyPressed events while a key is held. Only a transition
 			// from released to pressed may re-arm a single-press action.
 			if (pressedKeys.add(key)) {
-				singlePressHandled.remove(key);
+				Runnable onPress = singlePressActions.get(key);
+				if (onPress != null) {
+					pendingPresses.add(onPress);
+				}
 			}
 		} else if (action == RELEASE) {
 			pressedKeys.remove(key);
-			// Reset the single-press handled state when the key is released
-			singlePressHandled.remove(key);
 		}
 	}
 
@@ -66,12 +69,10 @@ public class KeyboardHandler {
 			}
 		}
 
-		// Handle single-press actions
-		for (Map.Entry<Integer, Runnable> entry : singlePressActions.entrySet()) {
-			if (isKeyPressed(entry.getKey()) && !singlePressHandled.contains(entry.getKey())) {
-				entry.getValue().run();
-				singlePressHandled.add(entry.getKey());
-			}
+		// Handle queued single-press actions even if the key was already released
+		Runnable action;
+		while ((action = pendingPresses.poll()) != null) {
+			action.run();
 		}
 	}
 
@@ -85,6 +86,6 @@ public class KeyboardHandler {
 	 */
 	public void clearAllKeyStates() {
 		pressedKeys.clear();
-		singlePressHandled.clear();
+		pendingPresses.clear();
 	}
 }
