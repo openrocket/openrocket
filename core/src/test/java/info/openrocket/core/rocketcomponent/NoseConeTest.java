@@ -397,4 +397,40 @@ public class NoseConeTest extends BaseTestCase {
         assertEquals(noseCone.getAftRadius(), noseCone.getAftRadius(), EPSILON);
         assertEquals(0, noseCone.getAftRadius(), EPSILON);
     }
+
+    /**
+     * Shoulder radius clamping must be tested at and on both sides of the base
+     * radius boundary, in both normal and flipped orientations.
+     */
+    @Test
+    public void testShoulderRadiusClampingNormalAndFlipped() {
+        final NoseCone noseCone = new NoseCone(Transition.Shape.CONICAL, 0.06, 0.10);
+
+        noseCone.setShoulderThickness(0.002);
+        noseCone.setShoulderRadius(0.09);
+        assertEquals(0.09, noseCone.getShoulderRadius(), EPSILON,
+                "A shoulder radius below the base radius should remain unchanged");
+
+        noseCone.setShoulderRadius(0.10);
+        assertEquals(0.10, noseCone.getShoulderRadius(), EPSILON,
+                "A shoulder radius exactly at the base radius should be allowed");
+
+        noseCone.setShoulderRadius(0.20);
+        assertEquals(0.10, noseCone.getShoulderRadius(), EPSILON,
+                "A shoulder radius above the base radius should clamp to the base radius");
+
+        noseCone.setFlipped(true);
+        noseCone.setShoulderThickness(0.002);
+        noseCone.setShoulderRadius(0.09);
+        assertEquals(0.09, noseCone.getShoulderRadius(), EPSILON,
+                "A flipped shoulder radius below the base radius should remain unchanged");
+
+        noseCone.setShoulderRadius(0.10);
+        assertEquals(0.10, noseCone.getShoulderRadius(), EPSILON,
+                "A flipped shoulder radius exactly at the base radius should be allowed");
+
+        noseCone.setShoulderRadius(0.20);
+        assertEquals(0.10, noseCone.getShoulderRadius(), EPSILON,
+                "A flipped shoulder radius above the base radius should clamp to the base radius");
+    }
 }
