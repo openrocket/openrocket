@@ -742,47 +742,13 @@ public class SimulationPanel extends JPanel {
 		int precision = 6; // Default value - could be obtained from preferences
 		boolean isExponentialNotation = false; // Default value - could be obtained from preferences
 
-		// Generate CSV data only for selected rows
-		String clipboardText = exporter.generateCSVData(separator, precision, isExponentialNotation, true);
-
-		// Add the Status column which is missing from the exporter output
-		clipboardText = addStatusColumn(clipboardText, rowsSelected, separator);
+		String clipboardText = exporter.generateCSVData(separator, precision, isExponentialNotation, true,
+				trans.get("simpanel.col.Status"));
 
 		// Copy to clipboard
 		StringSelection sel = new StringSelection(clipboardText);
 		Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();
 		cb.setContents(sel, sel);
-	}
-
-
-	/**
-	 * Adds the Status column to the CSV output, which is not included by default in the exporter.
-	 *
-	 * @param csvText The CSV text without Status column
-	 * @param selectedRows The selected rows in the table
-	 * @param separator The separator used in the  text
-	 * @return CSV text with Status column added
-	 */
-	private String addStatusColumn(String csvText, int[] selectedRows, String separator) {
-		// Split into lines
-		String[] lines = csvText.split("\n");
-
-		// First add Status column to header line
-		StringBuilder result = new StringBuilder(trans.get("simpanel.col.Status") + separator + lines[0]);
-
-		// For each data row, prepend the simulation status
-		for (int i = 0; i < selectedRows.length && i < lines.length - 1; i++) {
-			int modelRow = simulationTable.convertRowIndexToModel(selectedRows[i]);
-			Simulation simulation = document.getSimulation(modelRow);
-
-			// Get status text
-			String statusText = StringUtils.removeHTMLTags(simulation.getStatusDescription());
-
-			// Add status column and original line
-			result.append("\n").append(statusText).append(separator).append(lines[i + 1]);
-		}
-
-		return result.toString();
 	}
 
 	private void pasteSimulationsAction() {
