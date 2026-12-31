@@ -6,6 +6,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assertions;
 
 public class MassObjectTest extends BaseTestCase {
+        private static final double TUBE_LENGTH = 0.4;
+        private static final double TUBE_OUTER_RADIUS = 0.05;
+        private static final double TUBE_THICKNESS = 0.002;
+        private static final double TUBE_INNER_RADIUS = TUBE_OUTER_RADIUS - TUBE_THICKNESS;
+        private static final double MANUAL_RADIUS = 0.025;
+        private static final double MANUAL_LENGTH = 0.06;
+
         @Test
         public void testAutoRadius() {
                 MassObject sc = new ShockCord();
@@ -71,6 +78,38 @@ public class MassObjectTest extends BaseTestCase {
                                 String.format(" Auto 4 %s incorrect length", mo.getClass().getName()));
                         Assertions.assertEquals(0.025, mo.getComponentCG().getX(), MathUtil.EPSILON,
                                 String.format(" Auto 4 %s incorrect CG", mo.getClass().getName()));
+                }
+        }
+
+        /**
+         * Regression test for #3399: with an automatic radius, the length must not depend on whether the
+         * radius was read first.
+         */
+        @Test
+        public void testAutoRadiusLengthIndependentOfGetterOrder() {
+                MassObject[] massObjects = { new ShockCord(), new MassComponent(), new Parachute(), new Streamer() };
+
+                for (MassObject mo : massObjects) {
+                        BodyTube parent = new BodyTube(TUBE_LENGTH, TUBE_OUTER_RADIUS, TUBE_THICKNESS);
+                        parent.addChild(mo);
+                        mo.setRadiusAutomatic(false);
+                        mo.setRadius(MANUAL_RADIUS);
+                        mo.setLength(MANUAL_LENGTH);
+                        mo.setRadiusAutomatic(true);
+
+                        // Same volume at the automatic radius, the body tube's inner radius
+                        double expectedLength = MANUAL_LENGTH * Math.pow(MANUAL_RADIUS / TUBE_INNER_RADIUS, 2);
+
+                        double lengthFirst = mo.getLength();
+                        double radius = mo.getRadius();
+                        double lengthAfter = mo.getLength();
+
+                        String name = mo.getClass().getSimpleName();
+                        Assertions.assertEquals(TUBE_INNER_RADIUS, radius, MathUtil.EPSILON, name + " radius");
+                        Assertions.assertEquals(expectedLength, lengthFirst, MathUtil.EPSILON,
+                                name + " length read before the radius");
+                        Assertions.assertEquals(expectedLength, lengthAfter, MathUtil.EPSILON,
+                                name + " length read after the radius");
                 }
         }
 }
