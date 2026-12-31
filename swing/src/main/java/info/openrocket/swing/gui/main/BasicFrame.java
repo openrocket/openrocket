@@ -364,6 +364,7 @@ private static final Translator trans = Application.getTranslator();
 		});
 
 		frames.add(this);
+		DummyFrameMenuOSX.removeDummyDialog();
 		if( componentSelectionModel.isSelectionEmpty() ){
 			final Rocket rocket = document.getRocket();
 			if( rocket != null ) {
@@ -385,7 +386,21 @@ private static final Translator trans = Application.getTranslator();
 	@Override
 	public void dispose() {
 		uninstallBananaAltKeyTracker();
+		if (actions != null) {
+			actions.dispose();
+		}
+		unregisterFrame(this);
 		super.dispose();
+	}
+
+	private static void unregisterFrame(BasicFrame frame) {
+		frames.remove(frame);
+		if (startupFrame == frame) {
+			startupFrame = null;
+		}
+		if (lastFrameInstance == frame) {
+			lastFrameInstance = frames.isEmpty() ? null : frames.get(frames.size() - 1);
+		}
 	}
 
 	private void installBananaAltKeyTracker() {
@@ -2368,7 +2383,6 @@ private static final Translator trans = Application.getTranslator();
 		ComponentConfigDialog.disposeDialog();
 		ComponentAnalysisDialog.hideDialog();
 
-		frames.remove(BasicFrame.this);
 		if (frames.isEmpty()) {
 			// Closing the last window keeps the macOS application available, but an explicit quit must exit directly.
 			if (SystemInfo.getPlatform() == SystemInfo.Platform.MAC_OS && !quitCalled) {

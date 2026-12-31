@@ -38,6 +38,7 @@ public class DummyFrameMenuOSX extends JFrame {
     }
 
     public static DummyFrameMenuOSX createDummyDialog() {
+        removeDummyDialog();
         dialog = new DummyFrameMenuOSX();
         return dialog;
     }

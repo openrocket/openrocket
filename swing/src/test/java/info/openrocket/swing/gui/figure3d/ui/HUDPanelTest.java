@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import javax.swing.SwingUtilities;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -25,12 +26,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.withSettings;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class HUDPanelTest extends BaseTestCase {
@@ -147,6 +150,30 @@ class HUDPanelTest extends BaseTestCase {
 			panel.setActive(true);
 		});
 		assertEquals(1, refreshes.get());
+	}
+
+	@Test
+	void discardedHudDoesNotRetainClosedDocumentInStaticCalculatorCache() throws Exception {
+		WeakReference<OpenRocketDocument> docRef = createAndDetachRefreshedHud();
+		for (int i = 0; i < 10 && docRef.get() != null; i++) {
+			System.gc();
+			Thread.sleep(30);
+		}
+		assertNull(docRef.get(), "HUDPanel must not retain a closed document through a static aerodynamic calculator");
+	}
+
+	private static WeakReference<OpenRocketDocument> createAndDetachRefreshedHud() throws Exception {
+		OpenRocketDocument document = OpenRocketDocumentFactory.createDocumentFromRocket(
+				TestRockets.makeEstesAlphaIII());
+		RocketInfo rocketInfo = mock(RocketInfo.class, withSettings().stubOnly());
+		Scene3DOrchestrator orchestrator = mock(Scene3DOrchestrator.class, withSettings().stubOnly());
+		HUDPanel panel = new HUDPanel(document, rocketInfo);
+		SwingUtilities.invokeAndWait(() -> {
+			panel.setSceneViewController(orchestrator);
+			panel.setSceneViewController(null);
+		});
+		SwingUtilities.invokeAndWait(() -> { });
+		return new WeakReference<>(document);
 	}
 
 	private static AtomicInteger countRefreshes(RocketInfo rocketInfo) {

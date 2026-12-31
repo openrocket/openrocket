@@ -6,7 +6,8 @@ import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
-import java.beans.PropertyChangeEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.util.List;
@@ -34,15 +35,21 @@ public final class MRUDesignFileAction extends JMenu {
 
         parent = theParent;
         MRUDesignFile opts = MRUDesignFile.getInstance();
-        opts.addPropertyChangeListener(new PropertyChangeListener() {
-            @Override
-            public void propertyChange(PropertyChangeEvent evt) {
-                if (!evt.getPropertyName().equals(MRUDesignFile.MRU_FILE_LIST_PROPERTY)) {
-                    return;
-                }
+        PropertyChangeListener listener = event -> {
+            if (MRUDesignFile.MRU_FILE_LIST_PROPERTY.equals(event.getPropertyName())) {
                 updateMenu();
             }
-        });
+        };
+        opts.addPropertyChangeListener(listener);
+        if (theParent != null) {
+            theParent.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosed(WindowEvent event) {
+                    opts.removePropertyChangeListener(listener);
+                    theParent.removeWindowListener(this);
+                }
+            });
+        }
 
         updateMenu();
     }
